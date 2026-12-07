@@ -164,11 +164,10 @@ private fun InputPane(error: String?, onLink: (String) -> Unit, onFile: (android
             .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 100.dp, bottom = bottom + 24.dp),
     ) {
-        Text(
+        com.metrolist.music.geras.ui.GerasRevealText(
             stringResource(R.string.geras_transfer_headline),
             style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp, lineHeight = 34.sp),
             color = scheme.onSurface,
-            modifier = Modifier.gerasAppear(0),
         )
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.geras_transfer_sub), color = scheme.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.gerasAppear(1))

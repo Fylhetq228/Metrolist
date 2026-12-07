@@ -126,7 +126,7 @@ fun GerasHomeHeader(viewModel: HomeViewModel) {
             .padding(horizontal = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.gerasAppear(0).fillMaxWidth().padding(top = 8.dp)) {
-            Text(
+            com.metrolist.music.geras.ui.GerasRevealText(
                 text = stringResource(R.string.geras_my_wave),
                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp, lineHeight = 50.sp),
                 color = scheme.onSurface,

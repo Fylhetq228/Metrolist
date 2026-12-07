@@ -119,7 +119,7 @@ fun GerasProfileScreen(navController: NavController) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(
+                com.metrolist.music.geras.ui.GerasRevealText(
                     name.ifBlank { stringResource(R.string.geras_profile_listener) },
                     style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp),
                     color = scheme.onSurface,
