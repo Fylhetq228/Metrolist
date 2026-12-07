@@ -287,7 +287,7 @@ fun GerasLyrics(
 
     // Reaction to the music: seconds since the drop / last kick became audible (large = none).
     val dropStyle by rememberPreference(com.metrolist.music.geras.GerasDropStyleKey, 1)
-    val kickPulse by rememberPreference(com.metrolist.music.geras.GerasKickPulseKey, false)
+    val kickPulse by rememberPreference(com.metrolist.music.geras.GerasKickPulseKey, true)
     val sinceDrop = remember { mutableFloatStateOf(99f) }
     val sinceKick = remember { mutableFloatStateOf(99f) }
     val kickPower = remember { mutableFloatStateOf(0f) }

@@ -177,3 +177,38 @@ val GerasTextSwap: androidx.compose.animation.ContentTransform
         ) togetherWith (
         androidx.compose.animation.slideOutVertically(tween(220)) { -it / 2 } + fadeOut(tween(160))
         )
+
+/**
+ * A soft "breath" on every kick drum while music plays: the element swells by [amount] and
+ * settles. Reads the audio listener each frame only while something is playing.
+ */
+fun Modifier.gerasBeat(enabled: Boolean, amount: Float = 0.025f): Modifier = composed {
+    if (!enabled) return@composed this
+    val beat = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val pulse = com.metrolist.music.geras.audio.GerasPulse
+        var seen = pulse.kickAtNanos
+        var shownAt = 0L
+        var power = 0f
+        while (true) {
+            if (!pulse.playing && beat.floatValue < 0.001f) {
+                delay(200)
+                continue
+            }
+            androidx.compose.runtime.withFrameNanos { }
+            val now = System.nanoTime()
+            val k = pulse.kickAtNanos
+            if (k != seen && now >= k + pulse.outputLatencyNs) {
+                seen = k
+                shownAt = now
+                power = pulse.kickStrength.coerceIn(0.35f, 1f)
+            }
+            beat.floatValue = if (shownAt == 0L) 0f else power * kotlin.math.exp(-(now - shownAt) / 1e9f * 9f)
+        }
+    }
+    graphicsLayer {
+        val s = 1f + amount * beat.floatValue
+        scaleX = s
+        scaleY = s
+    }
+}

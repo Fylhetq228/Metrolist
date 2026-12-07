@@ -14,6 +14,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
+import com.metrolist.music.geras.ui.gerasBeat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -435,6 +436,8 @@ fun GerasPlayerLayout(
     // that bends the drifting cover and the dust behind it.
     val playerBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
     Box(modifier = modifier.fillMaxSize()) {
+        // The cover breathes with the kick drum, same switch as the lyrics' beat reaction.
+        val coverBeat by com.metrolist.music.utils.rememberPreference(com.metrolist.music.geras.GerasKickPulseKey, true)
         val sceneBackdrop by com.metrolist.music.utils.rememberPreference(com.metrolist.music.geras.GerasSceneBackdropKey, true)
         val sceneDust by com.metrolist.music.utils.rememberPreference(com.metrolist.music.geras.GerasSceneDustKey, true)
         Box(
@@ -510,6 +513,7 @@ fun GerasPlayerLayout(
                             },
                             modifier = Modifier
                                 .fillMaxSize()
+                                .gerasBeat(coverBeat, amount = 0.018f)
                                 .graphicsLayer {
                                     // Grows out of the mini player while the sheet is dragged up.
                                     val eased = FastOutSlowInEasing.transform(sheetProgress().coerceIn(0f, 1f))

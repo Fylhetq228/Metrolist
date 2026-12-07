@@ -59,7 +59,7 @@ fun GerasLyricsSection() {
     var size by rememberPreference(GerasLyricsSizeKey, 1)
     var blur by rememberPreference(GerasLyricsBlurKey, true)
     var drop by rememberPreference(GerasDropStyleKey, 1)
-    var kick by rememberPreference(GerasKickPulseKey, false)
+    var kick by rememberPreference(GerasKickPulseKey, true)
     var sceneBackdrop by rememberPreference(com.metrolist.music.geras.GerasSceneBackdropKey, true)
     var sceneDust by rememberPreference(com.metrolist.music.geras.GerasSceneDustKey, true)
     var sceneCards by rememberPreference(com.metrolist.music.geras.GerasSceneCardsKey, true)

@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -97,6 +98,8 @@ import com.metrolist.music.geras.source.MusicSources
 import com.metrolist.music.geras.source.OpenContext
 import com.metrolist.music.geras.source.SourceItem
 import com.metrolist.music.geras.ui.gerasRaised
+import com.metrolist.music.geras.ui.gerasGlass
+import com.metrolist.music.geras.ui.gerasAppear
 import com.metrolist.music.playback.queues.ListQueue
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.menu.SongMenu
@@ -267,7 +270,7 @@ private fun SearchField(
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .gerasRaised(RoundedCornerShape(50), scheme.surfaceContainerHigh, elevation = 8.dp)
+            .gerasGlass(RoundedCornerShape(50), tint = scheme.surfaceContainerHigh, lens = false)
             .padding(start = 16.dp, end = 6.dp),
     ) {
         Icon(painterResource(R.drawable.search), null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -681,7 +684,7 @@ private fun LazyListScope.onlineContent(
         online.top?.let { top -> item(key = "top") { Box(Modifier.animateItem()) { TopResultCard(top, { open(top) }, { showMenu(top) }) } } }
         if (online.lyricsHits.isNotEmpty()) {
             item(key = "lyrics_title") { Box(Modifier.animateItem()) { SectionHeader(stringResource(R.string.geras_search_by_lyrics)) } }
-            items(online.lyricsHits, key = { "ly_" + it.id }) { Box(Modifier.animateItem()) { ResultRow(it, { open(it) }, { showMenu(it) }) } }
+            itemsIndexed(online.lyricsHits, key = { _, it -> "ly_" + it.id }) { i, it -> Box(Modifier.animateItem().gerasAppear(i, online.query + it.id)) { ResultRow(it, { open(it) }, { showMenu(it) }) } }
         }
         online.sections.forEach { section ->
             val k = section.kind ?: return@forEach
@@ -689,7 +692,7 @@ private fun LazyListScope.onlineContent(
                 SectionHeader(kindLabel(k), stringResource(R.string.geras_more)) { viewModel.kind.value = k }
             }
             if (k == ItemKind.TRACK) {
-                items(section.items.take(6), key = { "t_" + it.sourceId + it.id }) { Box(Modifier.animateItem()) { ResultRow(it, { open(it) }, { showMenu(it) }) } }
+                itemsIndexed(section.items.take(6), key = { _, it -> "t_" + it.sourceId + it.id }) { i, it -> Box(Modifier.animateItem().gerasAppear(i, online.query + it.id)) { ResultRow(it, { open(it) }, { showMenu(it) }) } }
             } else {
                 item(key = "row_$k") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
