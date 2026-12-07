@@ -354,4 +354,5 @@
     <string name="geras_transfer_save_failed">Не удалось сохранить плейлист</string>
     <string name="geras_transfer_default_name">Импорт</string>
     <string name="geras_transfer_source_file">Файл</string>
+    <string name="geras_transfer_network_error">Не удалось загрузить плейлист. Проверь интернет или включи VPN.</string>
 </resources>

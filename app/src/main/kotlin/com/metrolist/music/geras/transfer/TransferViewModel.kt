@@ -85,7 +85,7 @@ class TransferViewModel @Inject constructor(
         val msg = when ((e as? TransferException)?.kind) {
             TransferException.Kind.UNSUPPORTED_LINK -> context.getString(R.string.geras_transfer_bad_link)
             TransferException.Kind.EMPTY -> context.getString(R.string.geras_transfer_empty)
-            else -> context.getString(R.string.geras_search_network_error)
+            else -> context.getString(R.string.geras_transfer_network_error)
         }
         _state.value = TransferState(phase = TransferState.Phase.INPUT, error = msg)
     }
