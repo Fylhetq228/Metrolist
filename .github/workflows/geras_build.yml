@@ -12,7 +12,7 @@ on:
       - "assets/**"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -65,3 +65,18 @@ jobs:
         with:
           name: geras-debug-apk
           path: app/build/outputs/apk/gms/debug/*.apk
+
+      # A direct APK link that opens on a phone (artifacts download as a zip and need a login).
+      # Pre-release, so the in-app updater (releases/latest) never offers it.
+      - name: Publish branch pre-release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="build-${GITHUB_REF_NAME//\//-}"
+          APK=$(ls app/build/outputs/apk/gms/debug/*.apk | head -1)
+          cp "$APK" geras-debug.apk
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" geras-debug.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Geras debug ($GITHUB_REF_NAME)" --notes "Debug build of ${GITHUB_SHA::7} from $GITHUB_REF_NAME."
