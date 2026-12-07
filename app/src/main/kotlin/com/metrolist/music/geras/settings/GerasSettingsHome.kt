@@ -1,6 +1,8 @@
 package com.metrolist.music.geras.settings
 
 import com.metrolist.music.geras.ui.gerasPanelFill
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 
 import android.content.Context
 import android.content.Intent
@@ -370,67 +372,78 @@ fun GerasSettingsHome(navController: NavController, section: String? = null) {
     }
 }
 
+/** iOS-style account row: avatar, name, what it is, chevron; sign in when signed out. */
 @Composable
 private fun AccountCard(loggedIn: Boolean, name: String, email: String, onLogin: () -> Unit, onLogout: () -> Unit, onOpen: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .gerasBounce(0.97f)
-            .gerasRaised(RoundedCornerShape(24.dp), scheme.surfaceContainerHigh, elevation = 10.dp)
-            .clickable(onClick = onOpen)
-            .padding(16.dp),
+            .clip(RoundedCornerShape(26.dp))
+            .gerasPanelFill(scheme.surfaceContainer)
+            .iosPressHighlight(interaction)
+            .clickable(interaction, indication = null, onClick = if (loggedIn) onOpen else onLogin)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(54.dp)
-                .gerasRaised(RoundedCornerShape(50), scheme.primary, elevation = 6.dp)
-                .background(Brush.verticalGradient(listOf(scheme.primary, scheme.primaryContainer))),
+                .size(60.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Brush.linearGradient(listOf(scheme.primary, scheme.tertiary))),
         ) {
             if (loggedIn && name.isNotBlank()) {
-                Text(name.trim().take(1).uppercase(), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = scheme.onPrimary)
+                Text(name.trim().take(1).uppercase(), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             } else {
-                Icon(painterResource(R.drawable.account), null, tint = scheme.onPrimary, modifier = Modifier.size(26.dp))
+                Icon(painterResource(R.drawable.account), null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                if (loggedIn) name.ifBlank { "YouTube Music" } else stringResource(R.string.geras_settings_guest),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = scheme.onSurface,
+                if (loggedIn) name.ifBlank { "YouTube Music" } else stringResource(R.string.geras_settings_login),
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (loggedIn) scheme.onSurface else scheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 if (loggedIn) email.ifBlank { "YouTube Music" } else stringResource(R.string.geras_settings_login_hint),
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 color = scheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(10.dp))
-        val primary = !loggedIn
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.gerasBounce(0.92f)
-                .height(38.dp)
-                .gerasRaised(RoundedCornerShape(50), if (primary) scheme.onSurface else scheme.surfaceContainerHighest, elevation = 4.dp)
-                .clickable(onClick = if (loggedIn) onLogout else onLogin)
-                .padding(horizontal = 16.dp),
-        ) {
+        Spacer(Modifier.width(8.dp))
+        if (loggedIn) {
             Text(
-                stringResource(if (loggedIn) R.string.action_logout else R.string.geras_settings_login),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (primary) scheme.surface else scheme.onSurface,
+                stringResource(R.string.action_logout),
+                fontSize = 15.sp,
+                color = scheme.error,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onLogout)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
+        Icon(painterResource(R.drawable.navigate_next), null, tint = scheme.onSurfaceVariant.copy(alpha = 0.45f), modifier = Modifier.size(22.dp))
     }
+}
+
+/** Row highlight on press, like a table cell on iOS (no ripple, no bounce). */
+@Composable
+private fun Modifier.iosPressHighlight(interaction: androidx.compose.foundation.interaction.MutableInteractionSource): Modifier {
+    val pressed by interaction.collectIsPressedAsState()
+    val color by androidx.compose.animation.animateColorAsState(
+        if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f) else Color.Transparent,
+        androidx.compose.animation.core.tween(if (pressed) 50 else 300),
+        label = "cellHighlight",
+    )
+    return this.background(color)
 }
 
 private fun openUrl(context: Context, url: String) {
@@ -439,60 +452,48 @@ private fun openUrl(context: Context, url: String) {
 
 private class Category(val icon: Int, val color: Color, val title: String, val hint: String, val onClick: () -> Unit)
 
-/** A titled card of sections: colored icon, name, a line on what is inside, chevron. */
+/**
+ * A group of iOS 26 settings cells: solid colored icon tile, the name, chevron. No captions
+ * above the groups; space separates them, like the Settings app.
+ */
 @Composable
-private fun CategoryGroup(title: String, index: Int, rows: List<Category>) {
+private fun CategoryGroup(@Suppress("UNUSED_PARAMETER") title: String, index: Int, rows: List<Category>) {
     val scheme = MaterialTheme.colorScheme
     val theme by com.metrolist.music.utils.rememberPreference(com.metrolist.music.geras.GerasThemeKey, "MONO")
     val mono = theme == "MONO"
-    Column(Modifier.gerasAppear(index)) {
-        Text(
-            title.uppercase(),
-            fontSize = 12.sp,
-            letterSpacing = 0.8.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp, top = 18.dp, bottom = 8.dp),
-        )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .gerasPanelFill(scheme.surfaceContainer),
-        ) {
-            rows.forEachIndexed { i, c ->
-                if (i > 0) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(scheme.onSurface.copy(alpha = 0.07f)))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+    Column(
+        Modifier
+            .gerasAppear(index)
+            .padding(top = 22.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .gerasPanelFill(scheme.surfaceContainer),
+    ) {
+        rows.forEachIndexed { i, c ->
+            if (i > 0) Box(Modifier.padding(start = 60.dp).fillMaxWidth().height(0.5.dp).background(scheme.onSurface.copy(alpha = 0.12f)))
+            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .iosPressHighlight(interaction)
+                    .clickable(interaction, indication = null, onClick = c.onClick)
+                    .heightIn(min = 54.dp)
+                    .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .gerasBounce(0.98f)
-                        .clickable(onClick = c.onClick)
-                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        // Black-and-white theme: grey tiles with white glyphs instead of colours.
+                        .background(if (mono) scheme.surfaceContainerHighest else c.color),
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            // Black-and-white theme: grey glass tiles with white glyphs instead of colours.
-                            .background(
-                                if (mono) {
-                                    Brush.verticalGradient(listOf(scheme.surfaceContainerHighest, scheme.surfaceContainerHigh))
-                                } else {
-                                    Brush.verticalGradient(listOf(c.color, c.color.copy(alpha = 0.78f)))
-                                },
-                            ),
-                    ) {
-                        Icon(painterResource(c.icon), null, tint = Color.White, modifier = Modifier.size(19.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(c.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                        Text(c.hint, fontSize = 12.5.sp, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Icon(painterResource(R.drawable.navigate_next), null, tint = scheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(22.dp))
+                    Icon(painterResource(c.icon), null, tint = Color.White, modifier = Modifier.size(18.dp))
                 }
+                Spacer(Modifier.width(14.dp))
+                Text(c.title, fontSize = 17.sp, color = scheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.navigate_next), null, tint = scheme.onSurfaceVariant.copy(alpha = 0.45f), modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -517,11 +518,11 @@ private fun SectionHeader(title: String, onBack: () -> Unit, backLabel: String? 
         }
         Text(
             title,
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 25.sp),
+            style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.4).sp),
             color = scheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            modifier = Modifier.padding(start = 4.dp, top = 6.dp),
         )
     }
 }

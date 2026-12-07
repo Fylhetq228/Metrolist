@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,14 +44,14 @@ fun GerasSettingsGroup(title: String?, items: List<Material3SettingsItem>, modif
             Text(
                 text = it,
                 fontSize = 13.sp,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 8.dp),
+                color = scheme.onSurfaceVariant.copy(alpha = 0.85f),
+                modifier = Modifier.padding(start = 16.dp, top = 22.dp, bottom = 7.dp),
             )
         }
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(26.dp))
                 .gerasPanelFill(scheme.surfaceContainer),
         ) {
             items.forEachIndexed { index, item ->
@@ -68,7 +69,8 @@ fun GerasSettingsGroup(title: String?, items: List<Material3SettingsItem>, modif
                         .fillMaxWidth()
                         .background(highlight)
                         .clickable(interaction, indication = null, enabled = item.enabled && item.onClick != null) { item.onClick?.invoke() }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     val alpha = if (item.enabled) 1f else 0.38f
                     if (item.leadingContent != null) {
@@ -90,7 +92,7 @@ fun GerasSettingsGroup(title: String?, items: List<Material3SettingsItem>, modif
                         Spacer(Modifier.width(14.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        ProvideTextStyle(MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface.copy(alpha = alpha), fontSize = 16.sp)) {
+                        ProvideTextStyle(MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface.copy(alpha = alpha), fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)) {
                             item.title()
                         }
                         item.description?.let { desc ->
@@ -113,7 +115,8 @@ fun GerasSettingsGroup(title: String?, items: List<Material3SettingsItem>, modif
                 }
                 if (index != items.lastIndex) {
                     HorizontalDivider(
-                        color = scheme.onSurface.copy(alpha = 0.05f),
+                        thickness = 0.5.dp,
+                        color = scheme.onSurface.copy(alpha = 0.12f),
                         modifier = Modifier.padding(start = if (item.icon != null) 52.dp else 16.dp),
                     )
                 }
