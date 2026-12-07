@@ -23,6 +23,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
@@ -48,7 +49,28 @@ object GerasWave {
     private var prefs: SharedPreferences? = null
 
     fun init(context: Context) {
-        if (prefs == null) prefs = context.applicationContext.getSharedPreferences("geras_wave", Context.MODE_PRIVATE)
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences("geras_wave", Context.MODE_PRIVATE)
+        prefs = p
+        // Learned artist taste: keep the strongest opinions when it grows large.
+        Thread({
+            com.metrolist.music.geras.GerasPrefsTrim.trim(p, 3000, { it.startsWith("aff_") }) { k, v -> k.startsWith("aff_") && kotlin.math.abs((v as? Float) ?: 0f) < 0.1f }
+        }, "geras-wave-trim").apply { isDaemon = true }.start()
+    }
+
+    // ---- long-term taste ---------------------------------------------------------------------
+
+    /**
+     * How much you like an artist, learned over time and kept between sessions: -1 (avoid)
+     * .. +1 (favourite). Likes count most, finished tracks a little, quick skips pull it down.
+     */
+    private fun learned(artist: String): Float = prefs?.getFloat("aff_" + artistKey(artist), 0f) ?: 0f
+
+    private fun learn(artist: String?, delta: Float) {
+        val p = prefs ?: return
+        val a = artist?.takeIf { it.isNotBlank() } ?: return
+        val k = "aff_" + artistKey(a)
+        p.edit().putFloat(k, (p.getFloat(k, 0f) + delta).coerceIn(-1f, 1f)).apply()
     }
 
     // ---- feedback --------------------------------------------------------------------------
@@ -59,6 +81,7 @@ object GerasWave {
     private fun artistKey(name: String) = name.lowercase().trim()
 
     fun dislike(id: String, artist: String?) {
+        learn(artist, -0.3f)
         val p = prefs ?: return
         val set = p.getStringSet("disliked", emptySet()).orEmpty().toMutableSet().apply { add(id) }
         p.edit().putStringSet("disliked", set).apply()
@@ -69,11 +92,13 @@ object GerasWave {
 
     /** Skipped in the first half minute: that artist is a little less welcome in this session. */
     fun skipped(artist: String?) {
+        learn(artist, -0.04f)
         artist?.let { a -> artistPenalty.merge(artistKey(a), 0.12f) { x, y -> (x + y).coerceAtMost(0.6f) } }
     }
 
     /** Liked or listened through: pull that artist closer. */
     fun enjoyed(artist: String?) {
+        learn(artist, 0.03f)
         artist?.let { a -> artistBoost.merge(artistKey(a), 0.1f) { x, y -> (x + y).coerceAtMost(0.4f) } }
     }
 
@@ -84,7 +109,30 @@ object GerasWave {
     }
 
     private fun penaltyOf(artist: String): Float =
-        (artistPenalty[artistKey(artist)] ?: 0f) + (prefs?.getFloat("pen_" + artistKey(artist), 0f) ?: 0f) - (artistBoost[artistKey(artist)] ?: 0f)
+        (artistPenalty[artistKey(artist)] ?: 0f) + (prefs?.getFloat("pen_" + artistKey(artist), 0f) ?: 0f) -
+            (artistBoost[artistKey(artist)] ?: 0f) - 0.2f * learned(artist)
+
+    // ---- likes -------------------------------------------------------------------------------
+
+    private val likeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
+
+    /**
+     * A like teaches the long-term taste and, while My Wave plays, steers it at once: a few
+     * tracks from that song's own radio go right after the current one, and that song keeps
+     * feeding the following batches.
+     */
+    fun onLiked(context: Context, player: androidx.media3.common.Player, queue: Queue, meta: MediaMetadata) {
+        learn(meta.artists.firstOrNull()?.name, 0.25f)
+        meta.artists.drop(1).forEach { learn(it.name, 0.1f) }
+        val wave = queue as? WaveQueue ?: return
+        likeScope.launch {
+            val items = runCatching { withContext(Dispatchers.IO) { wave.steerTo(meta) } }.getOrDefault(emptyList())
+            if (items.isEmpty() || player.currentMediaItem?.mediaId != meta.id) return@launch
+            val at = (player.currentMediaItemIndex + 1).coerceAtMost(player.mediaItemCount)
+            player.addMediaItems(at, items)
+            android.widget.Toast.makeText(context, context.getString(com.metrolist.music.R.string.geras_wave_more_like, meta.title), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // ---- taste -----------------------------------------------------------------------------
 
@@ -95,6 +143,8 @@ object GerasWave {
         val favourites: List<MediaMetadata>,
         /** Seeds ordered by how much you play them, one per artist. */
         val seeds: List<MediaMetadata>,
+        /** Your latest likes, newest first: the freshest sign of what you want now. */
+        val recentLikes: List<MediaMetadata> = emptyList(),
     )
 
     private val emptyTaste = Taste(emptySet(), emptySet(), emptySet(), emptyList(), emptyList())
@@ -117,6 +167,7 @@ object GerasWave {
                 knownArtists = artists.map { artistKey(it.artist.name) }.toSet(),
                 favourites = (liked + month).distinctBy { it.id }.map { it.toMediaMetadata() },
                 seeds = seeds,
+                recentLikes = liked.take(6).map { it.toMediaMetadata() },
             )
         } ?: emptyTaste
     }
@@ -201,9 +252,34 @@ object GerasWave {
 
         /** Mostly your heaviest rotation, plus one wildcard from further down, all different artists. */
         private fun pickSeeds(all: List<MediaMetadata>): List<MediaMetadata> {
-            val head = all.take(8).shuffled().take(if (mode == WaveMode.DISCOVER) 3 else 2)
+            // One of your latest likes leads: it says most about what you want right now.
+            val fresh = taste.recentLikes.shuffled().take(1)
+            val head = all.filter { s -> fresh.none { it.id == s.id } }.take(8).shuffled().take(if (mode == WaveMode.DISCOVER) 3 else 2)
             val tail = all.drop(8).shuffled().take(1)
-            return (head + tail).distinctBy { it.artists.firstOrNull()?.name?.lowercase() ?: it.id }
+            return (fresh + head + tail).distinctBy { it.artists.firstOrNull()?.name?.lowercase() ?: it.id }.take(4)
+        }
+
+        /**
+         * Steers the wave towards [liked]: its artist becomes a full-weight seed, its radio a
+         * new stream for later batches, and its closest radio tracks are returned to play next.
+         */
+        suspend fun steerTo(liked: MediaMetadata): List<MediaItem> {
+            val artist = liked.artists.firstOrNull()?.name
+            artist?.let { affinity[artistKey(it)] = 1f }
+            seedScripts.merge(scriptOf(liked.title + " " + artist.orEmpty()), 1, Int::plus)
+            val res = YouTube.next(WatchEndpoint(videoId = liked.id, playlistId = "RDAMVM${liked.id}")).getOrNull() ?: return emptyList()
+            synchronized(streams) { streams.add(0, Stream(res.endpoint, res.continuation, artist)) }
+            val picks = res.items.drop(1)
+                .filter { acceptable(it) && (it.artists.firstOrNull()?.name?.let(::penaltyOf) ?: 0f) < 0.3f }
+                .take(12)
+                .let { list ->
+                    // Not four by the same artist in a row: at most two from the liked artist.
+                    val sameArtist = list.filter { s -> s.artists.any { a -> artist != null && artistKey(a.name) == artistKey(artist) } }.take(2)
+                    (sameArtist + list.filter { it !in sameArtist }).take(4)
+                }
+            picks.forEach { markSeen(it.id, it.title, it.artists.firstOrNull()?.name) }
+            val order = GerasShuffle.spread(IntArray(picks.size) { it }) { picks[it].artists.firstOrNull()?.name?.lowercase() }
+            return order.map { picks[it].toMediaItem() }
         }
 
         override fun hasNextPage() = failures < 3
@@ -221,7 +297,7 @@ object GerasWave {
             val pool = LinkedHashMap<String, Candidate>()
 
             // 1. Radio of every seed stream, continuing where it stopped last time.
-            val radios = streams.map { st ->
+            val radios = synchronized(streams) { streams.toList() }.map { st ->
                 async {
                     val res = YouTube.next(st.endpoint, st.continuation).getOrNull() ?: return@async Triple(st, emptyList<SongItem>(), null)
                     st.endpoint = res.endpoint

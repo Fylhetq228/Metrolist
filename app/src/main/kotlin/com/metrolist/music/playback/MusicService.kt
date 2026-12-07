@@ -2216,6 +2216,12 @@ class MusicService :
                 }
 
                 val song = songEntity.toggleLike(syncToYouTube = false)
+                // Geras: a like teaches My Wave and steers it towards this song.
+                if (song.liked) {
+                    player.currentMetadata?.let { meta ->
+                        com.metrolist.music.geras.wave.GerasWave.onLiked(this@MusicService, player, currentQueue, meta)
+                    }
+                }
 
                 updateNotification(isLiked = song.liked)
                 updateWidgetUI(player.isPlaying, isLiked = song.liked)

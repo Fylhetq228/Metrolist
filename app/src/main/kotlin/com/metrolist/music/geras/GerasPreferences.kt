@@ -24,9 +24,6 @@ val GerasSceneKeywordsKey = androidx.datastore.preferences.core.booleanPreferenc
 /** Word animation of synced lyrics: 0 glow, 1 fill, 2 bounce, 3 calm, 4 neon. */
 val GerasLyricsStyleKey = androidx.datastore.preferences.core.intPreferencesKey("geras_lyrics_style")
 /** Lyrics text size: 0 small, 1 normal, 2 large. */
-/** How a line becomes the current one: 0 smooth, 1 slide, 2 zoom, 3 swing, 4 none. */
-val GerasLyricsLineAnimKey = androidx.datastore.preferences.core.intPreferencesKey("geras_lyrics_line_anim")
-
 val GerasLyricsSizeKey = androidx.datastore.preferences.core.intPreferencesKey("geras_lyrics_size")
 /** Blur lines far from the current one. */
 val GerasLyricsBlurKey = androidx.datastore.preferences.core.booleanPreferencesKey("geras_lyrics_blur")
