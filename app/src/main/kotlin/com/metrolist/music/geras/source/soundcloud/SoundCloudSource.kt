@@ -253,6 +253,22 @@ object SoundCloudSource : MusicSource {
                 val tracks = ChannelTabInfo.getInfo(service, tab).relatedItems.mapNotNull(::map).filter { it.kind == ItemKind.TRACK }
                 Collection(info.name, info.description.orEmpty().lineSequence().firstOrNull().orEmpty(), bigArtwork(info.avatars.maxByOrNull { it.height }?.url), tracks)
             } else {
+                // Own API path first: faster, and it opens private share links too.
+                runCatching { SoundCloudFast.playlist(url) }.getOrNull()?.takeIf { it.tracks.isNotEmpty() }?.let { p ->
+                    val tracks = p.tracks.map { t ->
+                        SourceItem(
+                            sourceId = id,
+                            kind = ItemKind.TRACK,
+                            id = ID_PREFIX + t.id,
+                            title = t.title,
+                            subtitle = t.uploader,
+                            thumbnail = bigArtwork(t.artwork),
+                            durationSec = t.durationSec.takeIf { it > 0 },
+                            raw = t.url,
+                        )
+                    }
+                    return@runCatching Collection(p.title, p.owner, bigArtwork(p.artwork), tracks)
+                }
                 val info = PlaylistInfo.getInfo(service, url)
                 val tracks = info.relatedItems.mapNotNull(::map).toMutableList()
                 var next = info.nextPage

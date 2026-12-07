@@ -154,6 +154,38 @@ object SoundCloudFast {
         return found to others
     }
 
+    class Playlist(val title: String, val owner: String, val artwork: String?, val tracks: List<Track>)
+
+    /**
+     * A playlist or album by its page URL, private share links ("/sets/name/s-XXXX") included,
+     * which NewPipe cannot open. The playlist object lists the first few tracks in full and the
+     * rest as bare ids; those are fetched 50 at a time, with the secret token when there is one.
+     */
+    fun playlist(url: String, maxTracks: Int = 5000): Playlist {
+        val enc = URLEncoder.encode(url, "UTF-8")
+        val o = Json.parseToJsonElement(api { cid -> "$API/resolve?url=$enc&client_id=$cid" }) as? JsonObject
+            ?: error("not a playlist")
+        if (o.str("kind")?.contains("playlist") != true) error("not a playlist: ${o.str("kind")}")
+        val playlistId = o.long("id")
+        val secret = o.str("secret_token")
+        val entries = (o["tracks"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.take(maxTracks)
+        val byId = HashMap<String, Track>()
+        entries.filter { it.str("title") != null }.forEach { e -> parse(e)?.let { byId[it.id] = it } }
+        val missing = entries.mapNotNull { it.long("id")?.toString() }.filter { it !in byId }
+        missing.chunked(50).forEach { chunk ->
+            val extra = buildString {
+                if (playlistId != null) append("&playlistId=").append(playlistId)
+                if (!secret.isNullOrBlank()) append("&playlistSecretToken=").append(URLEncoder.encode(secret, "UTF-8"))
+            }
+            val raw = api { cid -> "$API/tracks?ids=${chunk.joinToString(",")}&client_id=$cid$extra" }
+            (Json.parseToJsonElement(raw) as? JsonArray).orEmpty().forEach { t -> (t as? JsonObject)?.let(::parse)?.let { byId[it.id] = it } }
+        }
+        val ordered = entries.mapNotNull { e -> e.long("id")?.toString()?.let(byId::get) }
+        val owner = (o["user"] as? JsonObject)?.str("username").orEmpty()
+        val artwork = o.str("artwork_url") ?: ordered.firstOrNull()?.artwork
+        return Playlist(o.str("title").orEmpty(), owner, artwork, ordered)
+    }
+
     private fun track(id: String): Track? =
         tracks[id] ?: (Json.parseToJsonElement(api { cid -> "$API/tracks/$id?client_id=$cid" }) as? JsonObject)?.let(::parse)
 
