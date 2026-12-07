@@ -92,6 +92,8 @@ jobs:
           GERAS_KEYSTORE: ${{ secrets.GERAS_KEYSTORE }}
           GERAS_KEYSTORE_PASSWORD: ${{ secrets.GERAS_KEYSTORE_PASSWORD }}
         run: |
+          echo "keystore set: ${{ secrets.GERAS_KEYSTORE != '' }}, password set: ${{ secrets.GERAS_KEYSTORE_PASSWORD != '' }}, token set: ${{ secrets.GITHUB_TOKEN != '' }}"
+          echo "keystore length: ${#GERAS_KEYSTORE}"
           if [ -z "$GERAS_KEYSTORE" ] || [ -z "$GERAS_KEYSTORE_PASSWORD" ]; then
             echo "::error::Add the GERAS_KEYSTORE and GERAS_KEYSTORE_PASSWORD repository secrets to sign the release APK."
             exit 1
