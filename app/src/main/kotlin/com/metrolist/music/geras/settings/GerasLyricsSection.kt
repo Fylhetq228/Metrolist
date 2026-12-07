@@ -38,6 +38,7 @@ import com.metrolist.music.geras.GerasKickPulseKey
 import com.metrolist.music.geras.GerasLyricsBlurKey
 import com.metrolist.music.geras.GerasLyricsSizeKey
 import com.metrolist.music.geras.GerasLyricsStyleKey
+import com.metrolist.music.geras.GerasLyricsLineAnimKey
 import com.metrolist.music.geras.lyrics.GerasLyricsColors
 import com.metrolist.music.geras.lyrics.KItem
 import com.metrolist.music.geras.lyrics.LineView
@@ -56,6 +57,7 @@ import kotlin.math.abs
 fun GerasLyricsSection() {
     val scheme = MaterialTheme.colorScheme
     var style by rememberPreference(GerasLyricsStyleKey, 0)
+    var lineAnim by rememberPreference(GerasLyricsLineAnimKey, 0)
     var size by rememberPreference(GerasLyricsSizeKey, 1)
     var blur by rememberPreference(GerasLyricsBlurKey, true)
     var drop by rememberPreference(GerasDropStyleKey, 1)
@@ -112,6 +114,7 @@ fun GerasLyricsSection() {
                         style = style,
                         size = size,
                         depthBlur = blur,
+                        lineAnim = lineAnim,
                         onClick = {},
                         onLongClick = {},
                     )
@@ -121,9 +124,18 @@ fun GerasLyricsSection() {
 
         Label(stringResource(R.string.geras_ly_style))
         Chips(
-            listOf(R.string.geras_ly_style_glow, R.string.geras_ly_style_fill, R.string.geras_ly_style_bounce, R.string.geras_ly_style_calm, R.string.geras_ly_style_neon),
+            listOf(
+                R.string.geras_ly_style_glow, R.string.geras_ly_style_fill, R.string.geras_ly_style_bounce, R.string.geras_ly_style_calm, R.string.geras_ly_style_neon,
+                R.string.geras_ly_style_gradient, R.string.geras_ly_style_wave, R.string.geras_ly_style_zoom, R.string.geras_ly_style_focus, R.string.geras_ly_style_type,
+            ),
             style,
         ) { style = it }
+
+        Label(stringResource(R.string.geras_ly_line_anim))
+        Chips(
+            listOf(R.string.geras_ly_line_smooth, R.string.geras_ly_line_slide, R.string.geras_ly_line_zoom, R.string.geras_ly_line_swing, R.string.geras_ly_line_none),
+            lineAnim,
+        ) { lineAnim = it }
 
         Label(stringResource(R.string.geras_ly_size))
         Chips(listOf(R.string.geras_ly_size_s, R.string.geras_ly_size_m, R.string.geras_ly_size_l), size) { size = it }

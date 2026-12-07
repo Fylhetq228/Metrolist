@@ -637,13 +637,19 @@ internal fun LineView(
     style: Int = rememberPreference(com.metrolist.music.geras.GerasLyricsStyleKey, 0).value,
     size: Int = rememberPreference(com.metrolist.music.geras.GerasLyricsSizeKey, 1).value,
     depthBlur: Boolean = rememberPreference(com.metrolist.music.geras.GerasLyricsBlurKey, true).value,
+    lineAnim: Int = rememberPreference(com.metrolist.music.geras.GerasLyricsLineAnimKey, 0).value,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     // A small overshoot makes the new line "arrive" instead of just fading in.
     val emphasis by animateFloatAsState(
         targetValue = if (isActive || !synced) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 260f),
+        animationSpec = when (lineAnim) {
+            4 -> androidx.compose.animation.core.snap()
+            2 -> spring(dampingRatio = 0.5f, stiffness = 300f)
+            3 -> spring(dampingRatio = 0.4f, stiffness = 220f)
+            else -> spring(dampingRatio = 0.62f, stiffness = 260f)
+        },
         label = "lineEmphasis",
     )
     // Depth of field like Apple Music: lines further from the current one go soft.
@@ -668,10 +674,23 @@ internal fun LineView(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                val s = scaleBase * (0.93f + 0.07f * emphasis)
+                val e = emphasis.coerceIn(0f, 1f)
+                val s = scaleBase * when (lineAnim) {
+                    2 -> 0.84f + 0.16f * emphasis
+                    4 -> 1f
+                    else -> 0.93f + 0.07f * emphasis
+                }
                 scaleX = s
                 scaleY = s
-                translationY = (1f - emphasis.coerceIn(0f, 1f)) * 6.dp.toPx() * if (isPast) -1f else 1f
+                val shift = when (lineAnim) {
+                    1 -> 18.dp.toPx()
+                    3 -> 10.dp.toPx()
+                    4 -> 0f
+                    else -> 6.dp.toPx()
+                }
+                translationY = (1f - e) * shift * if (isPast) -1f else 1f
+                // Swing: the line tips in from the side it is anchored to, like a page turning.
+                if (lineAnim == 3) rotationX = (1f - emphasis) * (if (isPast) 18f else -18f)
                 transformOrigin = origin
                 alpha = if (!synced) 1f else (0.5f + 0.5f * emphasis.coerceIn(0f, 1f)) * (1f - far * 0.35f)
                 if (android.os.Build.VERSION.SDK_INT >= 31 && blurDp > 0.2f) {
@@ -834,6 +853,79 @@ private fun KaraokeText(
                         withTransform({ scale(1f + 0.13f * k, 1f + 0.13f * k, Offset(cx, cy)) }) {
                             drawText(pc.layout, topLeft = pc.at, shadow = Shadow(colors.accent.copy(alpha = 0.55f + 0.4f * k), Offset.Zero, 18f + 22f * k))
                             if (k > 0.05f) drawText(pc.layout, topLeft = pc.at, shadow = Shadow(Color.White.copy(alpha = 0.7f * k), Offset.Zero, 5f))
+                        }
+                    }
+                    // Gradient: a soft-edged wipe of light runs through the word as it is sung.
+                    5 -> {
+                        val f = (since / (w.end - w.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+                        if (f >= 1f) {
+                            drawText(pc.layout, topLeft = pc.at)
+                        } else {
+                            val width = pc.layout.size.width.toFloat().coerceAtLeast(1f)
+                            val feather = (width * 0.35f).coerceAtLeast(liftPx * 3f)
+                            // Brush coordinates are the word's own (drawText moves to topLeft first).
+                            val edge = -feather + (width + feather * 2f) * f
+                            drawText(
+                                pc.layout,
+                                brush = Brush.horizontalGradient(
+                                    0f to colors.active,
+                                    1f to colors.inactive,
+                                    startX = edge - feather,
+                                    endX = edge + feather,
+                                ),
+                                topLeft = pc.at,
+                                shadow = Shadow(glowColor.copy(alpha = 0.35f * (1f - f)), Offset.Zero, 16f),
+                            )
+                        }
+                    }
+                    // Wave: the word lifts and tilts as it is sung, then settles back in line.
+                    6 -> {
+                        val dur = (w.end - w.start).coerceIn(180, 520).toFloat()
+                        val ph = (since / dur).coerceIn(0f, 1f)
+                        val lift = kotlin.math.sin(ph * Math.PI).toFloat()
+                        val glow = if (after > 0f) (1f - after / 400f).coerceIn(0f, 1f) else 1f
+                        withTransform({
+                            translate(0f, -liftPx * 1.6f * lift)
+                            rotate(-4f * lift, Offset(cx, cy))
+                        }) {
+                            if (glow > 0.02f) drawText(pc.layout, topLeft = pc.at, shadow = Shadow(colors.accent.copy(alpha = 0.6f * glow), Offset.Zero, 20f))
+                            drawText(pc.layout, topLeft = pc.at)
+                        }
+                    }
+                    // Zoom: the word jumps out big in the accent color and shrinks back to white.
+                    7 -> {
+                        val up = easeOutBack((since / 120f).coerceIn(0f, 1f))
+                        val down = if (after > 0f) (1f - after / 280f).coerceIn(0f, 1f) else 1f
+                        val k = up * down
+                        val sc = 1f + 0.22f * k
+                        withTransform({ scale(sc, sc, Offset(cx, cy)) }) {
+                            drawText(pc.layout, topLeft = pc.at)
+                            if (k > 0.02f) drawText(pc.layout, brush = androidx.compose.ui.graphics.SolidColor(colors.accent), topLeft = pc.at, alpha = k)
+                        }
+                    }
+                    // Focus: the word comes out of a blur into sharp text.
+                    8 -> {
+                        val a = (since / 260f).coerceIn(0f, 1f)
+                        val e = 1f - (1f - a) * (1f - a)
+                        if (e < 1f) {
+                            drawText(pc.dimLayout, topLeft = pc.at, alpha = 1f - e)
+                            drawText(pc.layout, topLeft = pc.at, alpha = 0.6f * e, shadow = Shadow(colors.active.copy(alpha = 0.9f), Offset.Zero, 30f * (1f - e) + 2f))
+                        }
+                        drawText(pc.layout, topLeft = pc.at, alpha = e)
+                    }
+                    // Typewriter: letters are typed in as they are sung; the rest waits faintly.
+                    9 -> {
+                        val f = (since / (w.end - w.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+                        if (f >= 1f) {
+                            drawText(pc.layout, topLeft = pc.at)
+                        } else {
+                            drawText(pc.dimLayout, topLeft = pc.at, alpha = 0.45f)
+                            val len = (w.charEnd - w.charStart).coerceAtLeast(1)
+                            val chars = kotlin.math.ceil(f * len).toInt().coerceIn(1, len)
+                            val edge = pc.at.x + pc.layout.getHorizontalPosition(chars.coerceAtMost(pc.layout.layoutInput.text.length), true)
+                            clipRect(left = pc.at.x - 2f, top = pc.at.y - 8f, right = edge, bottom = pc.at.y + pc.layout.size.height + 8f) {
+                                drawText(pc.layout, topLeft = pc.at)
+                            }
                         }
                     }
                     // Glow (default): light up, pop with a little overshoot, settle.

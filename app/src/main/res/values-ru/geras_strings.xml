@@ -355,4 +355,15 @@
     <string name="geras_transfer_default_name">Импорт</string>
     <string name="geras_transfer_source_file">Файл</string>
     <string name="geras_transfer_network_error">Не удалось загрузить плейлист. Проверь интернет или включи VPN.</string>
+    <string name="geras_ly_style_gradient">Градиент</string>
+    <string name="geras_ly_style_wave">Волна</string>
+    <string name="geras_ly_style_zoom">Зум</string>
+    <string name="geras_ly_style_focus">Фокус</string>
+    <string name="geras_ly_style_type">Печатная машинка</string>
+    <string name="geras_ly_line_anim">Смена строк</string>
+    <string name="geras_ly_line_smooth">Плавно</string>
+    <string name="geras_ly_line_slide">Сдвиг</string>
+    <string name="geras_ly_line_zoom">Зум</string>
+    <string name="geras_ly_line_swing">Взмах</string>
+    <string name="geras_ly_line_none">Без анимации</string>
 </resources>

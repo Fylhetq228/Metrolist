@@ -52,13 +52,12 @@ object GerasRescue {
                 return@launch
             }
             // Keep the queue item (its YouTube id, likes, history, playlists); only its audio
-            // now comes from SoundCloud. Re-adding the item makes the player build a new source.
+            // now comes from SoundCloud.
             GerasScFirst.force(mediaId, match.id.removePrefix(SoundCloudSource.ID_PREFIX))
-            val item = player.getMediaItemAt(index)
-            val wasCurrent = player.currentMediaItemIndex == index
-            player.removeMediaItem(index)
-            player.addMediaItem(index, item)
-            if (wasCurrent || player.currentMediaItemIndex != index) player.seekTo(index, 0)
+            // Replacing with the same item still rebuilds its source (it cannot be updated in
+            // place), without skipping to the next track in between.
+            player.replaceMediaItem(index, player.getMediaItemAt(index))
+            if (player.currentMediaItemIndex != index) player.seekTo(index, 0) else player.seekTo(0)
             player.prepare()
             player.play()
             main.post { Toast.makeText(context, R.string.geras_rescue_toast, Toast.LENGTH_LONG).show() }

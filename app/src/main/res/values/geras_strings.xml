@@ -353,4 +353,15 @@
     <string name="geras_transfer_default_name">Import</string>
     <string name="geras_transfer_source_file">File</string>
     <string name="geras_transfer_network_error">Couldn\'t load the playlist. Check your connection or turn on a VPN.</string>
+    <string name="geras_ly_style_gradient">Gradient</string>
+    <string name="geras_ly_style_wave">Wave</string>
+    <string name="geras_ly_style_zoom">Zoom</string>
+    <string name="geras_ly_style_focus">Focus</string>
+    <string name="geras_ly_style_type">Typewriter</string>
+    <string name="geras_ly_line_anim">Line transition</string>
+    <string name="geras_ly_line_smooth">Smooth</string>
+    <string name="geras_ly_line_slide">Slide</string>
+    <string name="geras_ly_line_zoom">Zoom</string>
+    <string name="geras_ly_line_swing">Swing</string>
+    <string name="geras_ly_line_none">None</string>
 </resources>
