@@ -48,6 +48,10 @@ object GerasScFirst {
     fun init(context: Context) {
         if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences("geras_sc_first", Context.MODE_PRIVATE)
+        prefs?.let { p ->
+            // "No copy on SoundCloud" answers go first: they are the cheapest to ask again.
+            scope.launch { com.metrolist.music.geras.GerasPrefsTrim.trim(p, 6000, { it.startsWith("m2_") }) { _, v -> v == NONE } }
+        }
         // Key and connection ready before the first tap.
         if (enabled) scope.launch { SoundCloudFast.warmUp() }
     }

@@ -131,7 +131,12 @@ object GerasDpi {
         server = ss
         Thread({
             while (!ss.isClosed) {
-                val client = runCatching { ss.accept() }.getOrNull() ?: continue
+                val client = runCatching { ss.accept() }.getOrNull()
+                if (client == null) {
+                    // accept() failing repeatedly (e.g. out of file descriptors) must not spin.
+                    if (!ss.isClosed) runCatching { Thread.sleep(200) }
+                    continue
+                }
                 pool.execute { handle(client) }
             }
         }, "geras-dpi-accept").apply { isDaemon = true }.start()
@@ -159,11 +164,13 @@ object GerasDpi {
                 if (n <= 0) return
                 val first = buf.copyOf(n)
                 val up = upstream.getOutputStream()
-                if (mode == 1 && first[0] == 0x16.toByte() && n > 5) sendDesync(upstream, up, first, host) else {
+                // Only the blocked services need the trick; it costs a resend on every handshake.
+                val desync = mode == 1 && serviceOf(host) != "other"
+                if (desync && first[0] == 0x16.toByte() && n > 5) sendDesync(upstream, up, first, host) else {
                     up.write(first)
                     up.flush()
                 }
-                pipe(input, out, upstream)
+                pipe(input, out, upstream, client)
             } else {
                 // Plain HTTP through the proxy: rewrite the absolute URL to a path and forward.
                 val url = java.net.URI(parts[1])
@@ -174,7 +181,7 @@ object GerasDpi {
                 val up = upstream.getOutputStream()
                 up.write("${parts[0]} $path ${parts[2]}\r\n$rest".toByteArray())
                 up.flush()
-                pipe(input, out, upstream)
+                pipe(input, out, upstream, client)
             }
         } catch (_: Exception) {
         } finally {
@@ -302,34 +309,44 @@ object GerasDpi {
         return null
     }
 
-    /** Copy both ways until either side closes. */
-    private fun pipe(clientIn: InputStream, clientOut: OutputStream, upstream: Socket) {
+    /**
+     * Copy both ways until either side closes, or until nothing moved either way for
+     * [IDLE_LIMIT_MS] (a dead peer would otherwise hold two threads forever).
+     */
+    private fun pipe(clientIn: InputStream, clientOut: OutputStream, upstream: Socket, client: Socket) {
         val upIn = upstream.getInputStream()
         val upOut = upstream.getOutputStream()
-        val back = pool.submit {
-            runCatching {
-                val b = ByteArray(32 * 1024)
-                while (true) {
-                    val n = upIn.read(b)
-                    if (n < 0) break
-                    clientOut.write(b, 0, n)
-                    clientOut.flush()
-                }
-            }
-            runCatching { upstream.shutdownInput() }
-        }
-        runCatching {
+        val lastActivity = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+        runCatching { upstream.soTimeout = READ_TICK_MS }
+        runCatching { client.soTimeout = READ_TICK_MS }
+
+        fun copy(from: InputStream, to: OutputStream) {
             val b = ByteArray(32 * 1024)
             while (true) {
-                val n = clientIn.read(b)
+                val n = try {
+                    from.read(b)
+                } catch (_: java.net.SocketTimeoutException) {
+                    if (System.currentTimeMillis() - lastActivity.get() > IDLE_LIMIT_MS) break
+                    continue
+                }
                 if (n < 0) break
-                upOut.write(b, 0, n)
-                upOut.flush()
+                to.write(b, 0, n)
+                to.flush()
+                lastActivity.set(System.currentTimeMillis())
             }
         }
+
+        val back = pool.submit {
+            runCatching { copy(upIn, clientOut) }
+            runCatching { upstream.shutdownInput() }
+        }
+        runCatching { copy(clientIn, upOut) }
         runCatching { upstream.shutdownOutput() }
         runCatching { back.get() }
     }
+
+    private const val READ_TICK_MS = 30_000
+    private const val IDLE_LIMIT_MS = 5 * 60_000L
 
     /** Index of the SNI host name bytes inside the ClientHello, or -1. */
     private fun sniOffset(data: ByteArray, host: String): Int {

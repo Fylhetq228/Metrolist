@@ -29,7 +29,12 @@ object GerasLyricsVerify {
     private val verdicts = ConcurrentHashMap<String, Boolean>()
 
     fun init(context: Context) {
-        if (prefs == null) prefs = context.applicationContext.getSharedPreferences("geras_lyrics_ok2", Context.MODE_PRIVATE)
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences("geras_lyrics_ok2", Context.MODE_PRIVATE)
+        prefs = p
+        // Verdicts and retry stamps are caches; hand-picked lyrics marks ("user_") are kept.
+        Thread({ com.metrolist.music.geras.GerasPrefsTrim.trim(p, 8000, { !it.startsWith("user_") }) }, "geras-lyrics-trim")
+            .apply { isDaemon = true }.start()
     }
 
     fun isTrusted(provider: String?) = provider in trusted

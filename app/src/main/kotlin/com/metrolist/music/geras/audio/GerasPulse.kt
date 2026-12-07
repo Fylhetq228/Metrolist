@@ -10,8 +10,42 @@ import kotlin.math.max
  * timestamps. Built to stay quiet rather than fire on a single drum hit, a fade-in or a seek.
  */
 object GerasPulse {
-    /** Audio is processed this far ahead of what comes out of the speaker. */
-    const val OUTPUT_LATENCY_NS = 200_000_000L
+    /**
+     * Audio is processed this far ahead of what comes out of the speaker. Set from the current
+     * output route: wired and built-in outputs are close to 200 ms, Bluetooth adds its own buffer.
+     */
+    @Volatile var outputLatencyNs = 200_000_000L
+
+    /** Whether a player is playing right now; visuals slow down while nothing plays. */
+    @Volatile var playing = false
+
+    /**
+     * With crossfade two players (and two processors) run at once. Only one of them may feed
+     * the listener, otherwise both streams mix into its state. The owner keeps it while it is
+     * sending audio; another processor takes over once the owner has been silent for a moment.
+     */
+    @Volatile private var owner: Any? = null
+    @Volatile private var ownerSeenNs = 0L
+    private const val OWNER_TIMEOUT_NS = 300_000_000L
+
+    /** True if [source] may feed samples now; switching owners starts from a clean state. */
+    fun claim(source: Any, sampleRate: Int): Boolean {
+        val now = System.nanoTime()
+        if (owner === source) {
+            ownerSeenNs = now
+            return true
+        }
+        if (owner != null && now - ownerSeenNs < OWNER_TIMEOUT_NS) return false
+        owner = source
+        ownerSeenNs = now
+        configure(sampleRate)
+        reset()
+        return true
+    }
+
+    fun release(source: Any) {
+        if (owner === source) owner = null
+    }
 
     /** nanoTime when the last drop was processed (0 = none) and its strength 0..1. */
     @Volatile var dropAtNanos = 0L

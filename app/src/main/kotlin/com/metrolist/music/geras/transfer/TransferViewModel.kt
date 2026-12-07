@@ -110,7 +110,14 @@ class TransferViewModel @Inject constructor(
                             val status = TransferMatcher.statusFor(row.source, best)
                             row.copy(status = status, match = best.takeIf { status != MatchStatus.NOT_FOUND }, candidates = list)
                         }
-                        _state.update { s -> s.copy(rows = s.rows.map { if (it.index == row.index) updated else it }) }
+                        // Rows are stored in index order: replace in place instead of mapping the list.
+                        _state.update { s ->
+                            if (s.rows.getOrNull(row.index)?.index != row.index) {
+                                s.copy(rows = s.rows.map { if (it.index == row.index) updated else it })
+                            } else {
+                                s.copy(rows = s.rows.toMutableList().also { it[row.index] = updated })
+                            }
+                        }
                     }
                 }
             }.awaitAll()

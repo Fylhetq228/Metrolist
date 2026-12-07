@@ -196,18 +196,34 @@ object GerasAudio {
         player.addListener(
             object : Player.Listener {
                 private var lastArtist: String? = null
-                private var startedAt = System.currentTimeMillis()
+                // Time actually heard, without pauses: a track paused for a minute and then
+                // skipped is still a quick skip.
+                private var playedMs = 0L
+                private var playingSince = if (player.isPlaying) android.os.SystemClock.elapsedRealtime() else 0L
+
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    GerasPulse.playing = players.any { it.get()?.isPlaying == true }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (isPlaying) {
+                        if (playingSince == 0L) playingSince = now
+                    } else if (playingSince != 0L) {
+                        playedMs += now - playingSince
+                        playingSince = 0L
+                    }
+                }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     GerasPulse.resetStats()
                     // Wave feedback: a quick manual skip vs. a track played to the end.
-                    val listened = System.currentTimeMillis() - startedAt
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val listened = playedMs + if (playingSince != 0L) now - playingSince else 0L
                     when (reason) {
                         Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> if (listened < 30_000) com.metrolist.music.geras.wave.GerasWave.skipped(lastArtist)
                         Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> com.metrolist.music.geras.wave.GerasWave.enjoyed(lastArtist)
                     }
                     lastArtist = mediaItem?.mediaMetadata?.artist?.toString()?.substringBefore(',')
-                    startedAt = System.currentTimeMillis()
+                    playedMs = 0L
+                    playingSince = if (player.isPlaying) now else 0L
                     onTrackChanged(mediaItem?.mediaId)
                     prefetchUpcoming(player)
                 }
@@ -248,6 +264,7 @@ object GerasAudio {
             reverb = fx.reverb.coerceIn(0f, 1f),
             eightD = fx.eightD.coerceIn(0f, 1f),
             bass = fx.bass.coerceIn(0f, 1f),
+            muffle = fx.muffle.coerceIn(0f, 1f),
         )
         if (_rememberPerTrack.value && currentTrackId != null) {
             prefs.edit().putString("track_$currentTrackId", json.encodeToString(SpeedFx.serializer(), clean)).apply()
@@ -355,7 +372,16 @@ object GerasAudio {
             AudioDeviceInfo.TYPE_BLE_SPEAKER,
             AudioDeviceInfo.TYPE_HEARING_AID,
         )
-        val hasHeadphones = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in headphoneTypes }
+        val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val hasHeadphones = outputs.any { it.type in headphoneTypes }
+        val bluetoothTypes = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_HEARING_AID,
+        )
+        // Bluetooth codecs buffer another 150-250 ms after the AudioTrack.
+        GerasPulse.outputLatencyNs = if (outputs.any { it.type in bluetoothTypes }) 380_000_000L else 200_000_000L
         _output.value = if (hasHeadphones) OutputKind.HEADPHONES else OutputKind.SPEAKER
         if (store.autoSwitch) _editing.value = _output.value
         if (::prefs.isInitialized) publishEq()
@@ -380,5 +406,16 @@ object GerasAudio {
     private fun pushDsp() {
         val p = currentDsp()
         processors.forEach { it.get()?.params = p }
+        val fx = _speedFx.value
+        _needsPcm.value = !p.isNeutral || p.reverb > 0f || p.eightD > 0f || p.surround > 0f || p.muffle > 0f ||
+            fx.speed != 1f || fx.pitchRatio != 1f
     }
+
+    private val _needsPcm = MutableStateFlow(false)
+
+    /**
+     * True while Geras processes the audio (EQ, effects, speed). Audio offload hands decoding to
+     * the DSP chip and skips every processor, so the service turns offload off meanwhile.
+     */
+    val needsPcm: StateFlow<Boolean> = _needsPcm.asStateFlow()
 }

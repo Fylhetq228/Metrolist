@@ -115,7 +115,7 @@ fun GerasSceneDust(tint: Color, modifier: Modifier = Modifier) {
                 last = now
                 val clock = System.nanoTime()
                 val d = GerasPulse.dropAtNanos
-                if (d != seenDrop && clock >= d + GerasPulse.OUTPUT_LATENCY_NS) {
+                if (d != seenDrop && clock >= d + GerasPulse.outputLatencyNs) {
                     seenDrop = d
                     motes.forEach { m ->
                         val dx = m.x - 0.5f
@@ -126,7 +126,7 @@ fun GerasSceneDust(tint: Color, modifier: Modifier = Modifier) {
                     }
                 }
                 val k = GerasPulse.kickAtNanos
-                if (k != seenKick && clock >= k + GerasPulse.OUTPUT_LATENCY_NS) {
+                if (k != seenKick && clock >= k + GerasPulse.outputLatencyNs) {
                     seenKick = k
                     kickShown = clock
                 }
@@ -145,6 +145,8 @@ fun GerasSceneDust(tint: Color, modifier: Modifier = Modifier) {
                 }
                 time.floatValue = t
             }
+            // Nothing playing: keep the scene alive at a calm ~15 fps instead of every frame.
+            if (!GerasPulse.playing) kotlinx.coroutines.delay(66)
         }
     }
     Canvas(modifier.fillMaxSize()) {
@@ -177,13 +179,15 @@ fun GerasSceneCards(accent: Color, modifier: Modifier = Modifier) {
                 level.floatValue = GerasPulse.level
                 bpm.intValue = GerasPulse.bpm
                 val k = GerasPulse.kickAtNanos
-                if (k != seenKick && clock >= k + GerasPulse.OUTPUT_LATENCY_NS) {
+                if (k != seenKick && clock >= k + GerasPulse.outputLatencyNs) {
                     seenKick = k
                     kickShown = clock
                 }
                 beat.floatValue = if (kickShown == 0L) 0f else exp(-(clock - kickShown) / 1e9f * 6f)
                 time.longValue = clock
             }
+            // Nothing playing: keep the scene alive at a calm ~15 fps instead of every frame.
+            if (!GerasPulse.playing) kotlinx.coroutines.delay(66)
         }
     }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

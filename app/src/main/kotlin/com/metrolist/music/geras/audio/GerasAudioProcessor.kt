@@ -102,7 +102,7 @@ class GerasAudioProcessor : BaseAudioProcessor() {
         lowRoomIdx = 0
         lowSplit.setLowPass(sampleRate, 190.0)
         bodyDb = Double.NaN
-        GerasPulse.configure(sampleRate)
+        GerasPulse.release(this)
         return inputAudioFormat
     }
 
@@ -134,7 +134,9 @@ class GerasAudioProcessor : BaseAudioProcessor() {
             var l = read(inBuf)
             var r = if (channels == 2) read(inBuf) else l
 
-            if (p.eqEnabled || bassL.active) {
+            // Preamp carries the headroom of every gain stage (EQ, bass, surround body), so it
+            // applies whenever it is not unity, not only with the EQ on.
+            if (preamp != 1.0 || subL.active) {
                 l *= preamp
                 r *= preamp
                 if (subL.active) {
@@ -241,6 +243,7 @@ class GerasAudioProcessor : BaseAudioProcessor() {
 
     /** Feeds the drop/kick listener a mono copy; the buffer itself is not consumed. */
     private fun analyze(input: ByteBuffer) {
+        if (!GerasPulse.claim(this, sampleRate)) return
         val b = input.duplicate().order(ByteOrder.nativeOrder())
         val frameBytes = (if (isFloat) 4 else 2) * channels
         repeat(b.remaining() / frameBytes) {
@@ -319,7 +322,12 @@ class GerasAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
-        GerasPulse.reset()
+        if (GerasPulse.claim(this, sampleRate)) GerasPulse.reset()
+        subL.clear()
+        subR.clear()
+        muffleL.forEach { it.clear() }
+        muffleR.forEach { it.clear() }
+        limGain = 1.0
         eqL.forEach { it.clear() }
         eqR.forEach { it.clear() }
         bassL.clear()
@@ -334,6 +342,7 @@ class GerasAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onReset() {
+        GerasPulse.release(this)
         appliedParams = null
         reverb = null
     }

@@ -22,11 +22,20 @@ object GerasLoop {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private var player: WeakReference<Player>? = null
+    // With crossfade the service runs more than one player; the loop follows the one playing.
+    private val players = java.util.concurrent.CopyOnWriteArrayList<WeakReference<Player>>()
     private val handler = Handler(Looper.getMainLooper())
+
+    private fun activePlayer(): Player? {
+        val alive = players.mapNotNull { it.get() }
+        return alive.firstOrNull { it.isPlaying }
+            ?: alive.lastOrNull { it.playbackState != Player.STATE_IDLE }
+            ?: alive.lastOrNull()
+    }
+
     private val tick = object : Runnable {
         override fun run() {
-            val p = player?.get() ?: return
+            val p = activePlayer() ?: return
             val s = _state.value
             if (s.a != null && s.b != null) {
                 if (p.currentPosition >= s.b || p.currentPosition < s.a - 1500) p.seekTo(s.a)
@@ -36,11 +45,12 @@ object GerasLoop {
     }
 
     fun attach(p: Player) {
-        player = WeakReference(p)
+        players.removeAll { it.get() == null }
+        players += WeakReference(p)
         p.addListener(
             object : Player.Listener {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) clear()
+                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && activePlayer() === p) clear()
                 }
             },
         )
@@ -56,7 +66,7 @@ object GerasLoop {
         }
         handler.removeCallbacks(tick)
         if (_state.value.active) {
-            player?.get()?.seekTo(_state.value.a!!)
+            _state.value.a?.let { a -> activePlayer()?.seekTo(a) }
             handler.post(tick)
         }
     }

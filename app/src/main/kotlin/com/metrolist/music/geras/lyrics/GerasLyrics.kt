@@ -280,6 +280,8 @@ fun GerasLyrics(
                 // audio buffer later, so the eye does not see the text trailing the voice.
                 clock.longValue = pos + lyricsOffset + LEAD_MS
             }
+            // Paused: the position only moves on a seek, a few updates a second are enough.
+            if (!player.isPlaying) kotlinx.coroutines.delay(120)
         }
     }
 
@@ -298,7 +300,7 @@ fun GerasLyrics(
         while (isActive) {
             withFrameMillis {
                 val now = System.nanoTime()
-                val lat = com.metrolist.music.geras.audio.GerasPulse.OUTPUT_LATENCY_NS
+                val lat = com.metrolist.music.geras.audio.GerasPulse.outputLatencyNs
                 val d = P.dropAtNanos
                 if (d != seenDrop && now >= d + lat) {
                     seenDrop = d
@@ -316,6 +318,8 @@ fun GerasLyrics(
                 sinceDrop.floatValue = if (dropShown == 0L) 99f else (now - dropShown) / 1e9f
                 sinceKick.floatValue = if (kickShown == 0L) 99f else (now - kickShown) / 1e9f
             }
+            // Nothing new can arrive while paused; let running effects finish, then idle.
+            if (!player.isPlaying && sinceDrop.floatValue > 4f && sinceKick.floatValue > 2f) kotlinx.coroutines.delay(250)
         }
     }
 

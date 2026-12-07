@@ -330,7 +330,10 @@ object TransferMatcher {
         val ta = tokens(na)
         val tb = tokens(nb)
         val jaccard = ta.intersect(tb).size.toFloat() / ta.union(tb).size
-        val contains = if (na.length >= 3 && nb.length >= 3 && (na in nb || nb in na)) 0.9f else 0f
+        // One name inside the other ("Love" in "Love Story") is a hint, not a match: it counts
+        // only on word boundaries, and the more of the longer name is left over, the less.
+        val (short, long) = if (na.length <= nb.length) na to nb else nb to na
+        val contains = if (short.length >= 3 && " $long ".contains(" $short ")) 0.62f + 0.28f * short.length / long.length else 0f
         return maxOf(levRatio(na, nb), jaccard, contains)
     }
 
@@ -339,6 +342,9 @@ object TransferMatcher {
         "acoustic", "lirik", "terjemahan", "перевод", "reupload", "minus", "минус", "кавер", "ремикс", "concert", "концерт",
         "tutorial", "reaction", "1 hour", "loop", "bass boosted", "empty arena", "piano version", "arena", "арена", "лайв", "live version",
     )
+
+    // Whole words only: "live" must not hit "Alive", "cover" must not hit "Discover".
+    private val variantPatterns = variantWords.map { Regex("""(?<![\p{L}\p{N}])""" + Regex.escape(it) + """(?![\p{L}\p{N}])""") }
 
     /** Uploads are often titled "Artist - Title (Lyrics) | channel junk"; keep only the title part. */
     private fun cleanCandidateTitle(src: SourceTrack, title: String): String {
@@ -372,7 +378,7 @@ object TransferMatcher {
         var s = title * 0.62f + artist * 0.38f
         val srcLower = (src.title + " " + src.album.orEmpty()).lowercase()
         val candLower = c.title.lowercase()
-        if (variantWords.any { it in candLower && it !in srcLower }) s -= 0.3f
+        if (variantPatterns.any { it.containsMatchIn(candLower) && !it.containsMatchIn(srcLower) }) s -= 0.3f
         when (c.videoType) {
             "MUSIC_VIDEO_TYPE_ATV" -> s += 0.03f
             "MUSIC_VIDEO_TYPE_UGC" -> s -= 0.05f
