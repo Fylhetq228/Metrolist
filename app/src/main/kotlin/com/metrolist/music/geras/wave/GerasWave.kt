@@ -112,6 +112,36 @@ object GerasWave {
         (artistPenalty[artistKey(artist)] ?: 0f) + (prefs?.getFloat("pen_" + artistKey(artist), 0f) ?: 0f) -
             (artistBoost[artistKey(artist)] ?: 0f) - 0.2f * learned(artist)
 
+    // ---- taste outside My Wave ---------------------------------------------------------------
+
+    /**
+     * How well a track fits your taste by its artists: learned affinity plus this session's
+     * boosts, minus dislikes and skips. Null for a track you disliked (leave it out).
+     */
+    fun tasteOf(id: String?, artists: List<String>): Float? {
+        if (id != null && isDisliked(id)) return null
+        if (artists.isEmpty()) return 0f
+        return artists.maxOf { -penaltyOf(it) }
+    }
+
+    /**
+     * Orders recommendations by taste, keeping some randomness so the same list does not repeat
+     * every time; disliked tracks are dropped.
+     */
+    fun <T> rankByTaste(items: List<T>, id: (T) -> String?, artists: (T) -> List<String>, jitter: Float = 0.3f): List<T> =
+        items.mapNotNull { item -> tasteOf(id(item), artists(item))?.let { item to it + Random.nextFloat() * jitter } }
+            .sortedByDescending { it.second }
+            .map { it.first }
+
+    /** Artist names of any YouTube Music item, for [rankByTaste]. */
+    fun artistsOf(item: com.metrolist.innertube.models.YTItem): List<String> = when (item) {
+        is SongItem -> item.artists.map { it.name }
+        is com.metrolist.innertube.models.AlbumItem -> item.artists.orEmpty().map { it.name }
+        is ArtistItem -> listOf(item.title)
+        is com.metrolist.innertube.models.PlaylistItem -> listOfNotNull(item.author?.name)
+        else -> emptyList()
+    }
+
     // ---- likes -------------------------------------------------------------------------------
 
     private val likeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)

@@ -327,7 +327,10 @@ class HomeViewModel @Inject constructor(
                 val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).take(8)
 
                 // Get similar songs from YouTube based on recent listening
-                val recentSong = database.latestEvent().first()?.song
+                // Geras: a like from the last few days says more about taste than the last play.
+                val recentSong = database.likedSongs(com.metrolist.music.constants.SongSortType.CREATE_DATE, true).first()
+                    .firstOrNull { it.song.likedDate?.isAfter(LocalDateTime.now().minusDays(3)) == true }
+                    ?: database.latestEvent().first()?.song
                 val ytSimilarSongs = mutableListOf<Song>()
 
                 if (recentSong != null) {
@@ -347,9 +350,7 @@ class HomeViewModel @Inject constructor(
                 }
 
                 // Combine all sources and remove duplicates
-                val combined = (relatedSongs + forgotten + ytSimilarSongs)
-                    .distinctBy { it.id }
-                    .shuffled()
+                val combined = com.metrolist.music.geras.wave.GerasWave.rankByTaste((relatedSongs + forgotten + ytSimilarSongs).distinctBy { it.id }, { it.id }, { s -> s.artists.map { a -> a.name } })
                     .take(20)
 
                 quickPicks.value = combined.ifEmpty { relatedSongs.shuffled().take(20) }
@@ -357,7 +358,7 @@ class HomeViewModel @Inject constructor(
             QuickPicks.LAST_LISTEN -> {
                 val song = database.latestEvent().first()?.song
                 if (song != null && database.hasRelatedSongs(song.id)) {
-                    quickPicks.value = database.getRelatedSongs(song.id).first().filterVideoSongs(hideVideoSongs).shuffled().take(20)
+                    quickPicks.value = com.metrolist.music.geras.wave.GerasWave.rankByTaste(database.getRelatedSongs(song.id).first().filterVideoSongs(hideVideoSongs), { it.id }, { s -> s.artists.map { a -> a.name } }).take(20)
                 }
             }
         }
@@ -524,9 +525,14 @@ class HomeViewModel @Inject constructor(
                     )
                 }
 
-            val songRecommendations = database.mostPlayedSongs(fromTimeStamp = fromTimeStamp, limit = 15, offset = 0, toTimeStamp = LocalDateTime.now()).first()
+            // Geras: "more like this" rows start from your latest likes, then from heavy rotation.
+            val recentLikes = database.likedSongs(com.metrolist.music.constants.SongSortType.CREATE_DATE, true).first()
+                .take(6).shuffled().take(2)
+            val songRecommendations = (recentLikes + database.mostPlayedSongs(fromTimeStamp = fromTimeStamp, limit = 15, offset = 0, toTimeStamp = LocalDateTime.now()).first()
                 .filter { it.album != null }
-                .shuffled().take(3)
+                .shuffled())
+                .distinctBy { it.id }
+                .take(3)
                 .mapNotNull { song ->
                     val endpoint = YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint
                         ?: return@mapNotNull null
@@ -569,7 +575,9 @@ class HomeViewModel @Inject constructor(
                     )
                 }
 
-            similarRecommendations.value = (artistRecommendations + songRecommendations + albumRecommendations).shuffled()
+            similarRecommendations.value = (songRecommendations + (artistRecommendations + albumRecommendations).shuffled())
+                .map { rec -> rec.copy(items = com.metrolist.music.geras.wave.GerasWave.rankByTaste(rec.items, { it.id }, com.metrolist.music.geras.wave.GerasWave::artistsOf, jitter = 0.5f)) }
+                .filter { it.items.isNotEmpty() }
             allYtItems.value = similarRecommendations.value?.flatMap { it.items }.orEmpty() +
                     homePage.value?.sections?.flatMap { it.items }.orEmpty()
         }
