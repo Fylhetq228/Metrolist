@@ -148,13 +148,19 @@ class GerasSearchViewModel @Inject constructor(
             val sources = MusicSources.all.filter { s == null || it.id == s }
             val primary = sources.firstOrNull() ?: MusicSources.all.first()
 
-            // Pick the layout the user meant by asking which version YTM can complete.
+            // The search for what was typed starts right away, next to the suggestions; it is
+            // only thrown away if the suggestions show a wrong keyboard layout.
             val alt = QueryTools.switchLayout(q)
-            val (rawSug, altSug) = coroutineScope {
-                val a = async { runCatching { primary.suggestions(q) }.getOrDefault(emptyList()) }
-                val b = async { alt?.let { runCatching { primary.suggestions(it) }.getOrDefault(emptyList()) } }
-                a.await() to b.await()
+            var showPartial = false
+            val typed = async {
+                searchAll(sources, q, k) { partial ->
+                    if (showPartial && _online.value.query == q) _online.value = partial.toState(q, null, null)
+                }
             }
+            val a = async { runCatching { primary.suggestions(q) }.getOrDefault(emptyList()) }
+            val b = async { alt?.let { runCatching { primary.suggestions(it) }.getOrDefault(emptyList()) } }
+            val rawSug = a.await()
+            val altSug = b.await()
             var effective = q
             var correction: Correction? = null
             if (alt != null && altSug != null && QueryTools.prefixScore(alt, altSug) > QueryTools.prefixScore(q, rawSug)) {
@@ -163,7 +169,14 @@ class GerasSearchViewModel @Inject constructor(
             }
             _suggestions.value = (if (correction != null) altSug else rawSug).orEmpty().take(6)
 
-            var pages = searchAll(sources, effective, k)
+            var pages = if (correction == Correction.LAYOUT) {
+                typed.cancel()
+                searchAll(sources, effective, k)
+            } else {
+                // Sources that already answered are shown now; slower ones fill in when they do.
+                showPartial = true
+                typed.await()
+            }
             if (pages.isEmptyResult() && correction == null) {
                 QueryTools.transliterate(q)?.let { tr ->
                     val alternative = searchAll(sources, tr, k)
@@ -186,8 +199,26 @@ class GerasSearchViewModel @Inject constructor(
 
     private fun Pages.isEmptyResult() = results.all { (_, r) -> r.getOrNull()?.let { it.top == null && it.sections.all { s -> s.items.isEmpty() } } ?: true }
 
-    private suspend fun searchAll(sources: List<com.metrolist.music.geras.source.MusicSource>, q: String, k: ItemKind?): Pages = coroutineScope {
-        Pages(sources.map { src -> async { src.id to withContext(Dispatchers.IO) { runCatching { src.search(q, k).getOrThrow() } } } }.awaitAll())
+    /** Searches every source at once; [onPartial] (main thread) sees each answer as it arrives. */
+    private suspend fun searchAll(
+        sources: List<com.metrolist.music.geras.source.MusicSource>,
+        q: String,
+        k: ItemKind?,
+        onPartial: ((Pages) -> Unit)? = null,
+    ): Pages = coroutineScope {
+        val done = java.util.concurrent.ConcurrentHashMap<String, Result<SourcePage>>()
+        Pages(
+            sources.map { src ->
+                async {
+                    val r = withContext(Dispatchers.IO) { runCatching { src.search(q, k).getOrThrow() } }
+                    done[src.id] = r
+                    if (onPartial != null && r.isSuccess && done.size < sources.size) {
+                        onPartial(Pages(sources.mapNotNull { s -> done[s.id]?.let { s.id to it } }))
+                    }
+                    src.id to r
+                }
+            }.awaitAll(),
+        )
     }
 
     private fun Pages.toState(q: String, corrected: String?, correction: Correction?): OnlineState {

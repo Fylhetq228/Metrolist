@@ -119,8 +119,11 @@ object GerasScFirst {
         }
     }
 
-    /** How long a never-seen track waits for SoundCloud before starting from YouTube. */
-    private const val FIRST_PLAY_BUDGET_MS = 1500L
+    /**
+     * How long a never-seen track waits for SoundCloud before starting from YouTube. Short on
+     * purpose: a tap must start playing at once; the queue ahead is matched in the background.
+     */
+    private const val FIRST_PLAY_BUDGET_MS = 350L
 
     /** SoundCloud track id for [meta], waiting at most [budgetMs]; null means "play from YouTube". */
     fun resolveBlocking(meta: MediaMetadata, budgetMs: Long): String? {
