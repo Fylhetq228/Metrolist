@@ -306,7 +306,7 @@ private fun ResultPane(state: TransferState, vm: TransferViewModel, navControlle
                     Column(Modifier.weight(1f)) {
                         Text(playlist.name, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(
-                            playlist.source.label + " · " + stringResource(R.string.geras_sc_tracks_count, total),
+                            (playlist.source.labelRes?.let { stringResource(it) } ?: playlist.source.label) + " · " + stringResource(R.string.geras_sc_tracks_count, total),
                             fontSize = 13.sp,
                             color = scheme.onSurfaceVariant,
                         )

@@ -48,7 +48,12 @@ data class ImportedPlaylist(
     val truncated: Boolean = false,
 )
 
-enum class TransferSource(val label: String) { SPOTIFY("Spotify"), YOUTUBE("YouTube Music"), SOUNDCLOUD("SoundCloud"), FILE("Файл") }
+enum class TransferSource(val label: String, @androidx.annotation.StringRes val labelRes: Int? = null) {
+    SPOTIFY("Spotify"),
+    YOUTUBE("YouTube Music"),
+    SOUNDCLOUD("SoundCloud"),
+    FILE("File", com.metrolist.music.R.string.geras_transfer_source_file),
+}
 
 /** A playable match on our side. */
 data class MatchCandidate(
@@ -169,9 +174,9 @@ object TransferReaders {
     )
 
     /** CSV (title, artist, duration, album; header optional) or Geras/other JSON exports. */
-    fun parseFile(name: String, text: String): ImportedPlaylist {
+    fun parseFile(name: String, text: String, fallbackName: String = "Import"): ImportedPlaylist {
         val trimmed = text.trimStart('﻿', ' ', '\n', '\r', '\t')
-        val title = name.substringBeforeLast('.').ifBlank { "Импорт" }
+        val title = name.substringBeforeLast('.').ifBlank { fallbackName }
         val tracks = if (trimmed.startsWith("{") || trimmed.startsWith("[")) parseJson(trimmed) else parseCsv(trimmed)
         if (tracks.isEmpty()) throw TransferException(TransferException.Kind.EMPTY)
         val jsonName = runCatching { Json.parseToJsonElement(trimmed).jsonObject.str("name") }.getOrNull()
@@ -188,7 +193,7 @@ object TransferReaders {
                 ?: (o.str("artist") ?: o.str("Artist Name(s)")).orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
             val dur = o["duration"]?.jsonPrimitive?.intOrNull ?: o["durationSec"]?.jsonPrimitive?.intOrNull
                 ?: o["duration_ms"]?.jsonPrimitive?.longOrNull?.let { (it / 1000).toInt() }
-            SourceTrack(t, artists, dur, o.str("album"), playableId = o.str("id")?.takeIf { it.isNotBlank() })
+            SourceTrack(t, artists, dur, o.str("album"), playableId = playableIdOrNull(o.str("id") ?: o.str("videoId")))
         }
     }
 
@@ -203,6 +208,7 @@ object TransferReaders {
         val ai = col("artist", "artists", "artist name(s)", "исполнитель").takeIf { it >= 0 } ?: 1
         val di = col("duration", "duration (ms)", "duration_ms", "длительность")
         val ali = col("album", "album name", "альбом")
+        val ii = col("id", "video id", "videoid")
         val msDuration = hasHeader && di >= 0 && "ms" in first[di]
         return lines.drop(if (hasHeader) 1 else 0).mapNotNull { line ->
             val cells = splitCsv(line, sep)
@@ -214,6 +220,7 @@ object TransferReaders {
                 artists = cells.getOrNull(ai).orEmpty().split(",", ";", " & ").map { it.trim() }.filter { it.isNotEmpty() },
                 durationSec = dur,
                 album = cells.getOrNull(ali)?.takeIf { ali >= 0 && it.isNotBlank() },
+                playableId = if (ii >= 0) playableIdOrNull(cells.getOrNull(ii)) else null,
             )
         }
     }
@@ -244,6 +251,18 @@ object TransferReaders {
         }
         out += cur.toString()
         return out
+    }
+
+    private val ytVideoId = Regex("""[A-Za-z0-9_-]{11}""")
+    private val scTrackId = Regex("""sc:\d+""")
+
+    /**
+     * Ids from files are only trusted when they look like something we can play: an 11-char
+     * YouTube video id or "sc:<number>". A Spotify id (22 chars) or anything else means "match it".
+     */
+    fun playableIdOrNull(raw: String?): String? {
+        val id = raw?.trim().orEmpty()
+        return id.takeIf { ytVideoId.matches(it) || scTrackId.matches(it) }
     }
 
     private fun JsonObject.obj(key: String) = this[key] as? JsonObject

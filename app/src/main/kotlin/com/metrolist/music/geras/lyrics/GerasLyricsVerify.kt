@@ -35,6 +35,24 @@ object GerasLyricsVerify {
     fun isTrusted(provider: String?) = provider in trusted
 
     /**
+     * Lyrics the user typed, edited or picked by hand. They are never verified, upgraded or
+     * deleted automatically: the user's choice wins over any heuristic.
+     */
+    fun markUserChosen(id: String) {
+        verdicts.keys.removeAll { it.startsWith("$id:") }
+        prefs?.edit()?.putBoolean("user_$id", true)?.apply()
+    }
+
+    fun clearUserChosen(id: String) {
+        prefs?.edit()?.remove("user_$id")?.apply()
+    }
+
+    fun isUserChosen(id: String, provider: String? = null): Boolean =
+        provider == MANUAL_PROVIDER || prefs?.getBoolean("user_$id", false) == true
+
+    const val MANUAL_PROVIDER = "Manual"
+
+    /**
      * "Not found" is stored for good by the app, but it is often only a timeout or a provider
      * that was down. Such tracks are searched again once with the current search, and then at
      * most every few days.
@@ -67,7 +85,7 @@ object GerasLyricsVerify {
 
     suspend fun accept(id: String, lyrics: String?, provider: String?, title: String, artists: List<String>, durationSec: Int): Boolean {
         if (lyrics.isNullOrBlank() || lyrics == com.metrolist.music.db.entities.LyricsEntity.LYRICS_NOT_FOUND) return true
-        if (isTrusted(provider)) return true
+        if (isTrusted(provider) || isUserChosen(id, provider)) return true
         if (!GerasLyricsCheck.plausible(lyrics, provider, durationSec).also { if (!it) remember(id, lyrics.hashCode(), false) }) return false
         knownVerdict(id, lyrics.hashCode())?.let { return it }
         val ok = confirm(lyrics, title, artists, durationSec)

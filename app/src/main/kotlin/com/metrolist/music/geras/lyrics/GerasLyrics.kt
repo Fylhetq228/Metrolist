@@ -211,6 +211,8 @@ fun GerasLyrics(
     LaunchedEffect(lyricsEntity, mediaMetadata?.duration) {
         val entity = lyricsEntity ?: return@LaunchedEffect
         val meta = mediaMetadata?.takeIf { it.id == entity.id } ?: return@LaunchedEffect
+        // Typed, edited or hand-picked lyrics are the user's: never re-check or replace them.
+        if (GerasLyricsVerify.isUserChosen(entity.id, entity.provider)) return@LaunchedEffect
         if (entity.lyrics == com.metrolist.music.db.entities.LyricsEntity.LYRICS_NOT_FOUND) {
             if (GerasLyricsVerify.shouldRetryNotFound(entity.id)) databaseForCheck.query { delete(entity) }
             return@LaunchedEffect

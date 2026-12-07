@@ -1,0 +1,67 @@
+name: Geras Build
+
+# Debug APK for Geras branches, on GitHub's own runners (the upstream workflows use
+# Blacksmith runners and signing secrets this fork does not have).
+on:
+  workflow_dispatch:
+  push:
+    branches: ["geras/**", "main"]
+    paths-ignore:
+      - "README.md"
+      - "fastlane/**"
+      - "assets/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Geras debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Same debug key on every run, so a new APK installs over the previous one.
+      - name: Restore debug keystore
+        id: keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: geras-debug-keystore-v1
+
+      - name: Create debug keystore
+        if: steps.keystore.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.android
+          keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Unit tests (Geras)
+        run: ./gradlew --console=plain :app:testGmsDebugUnitTest --tests 'com.metrolist.music.geras.*' --warning-mode summary
+
+      - name: Build debug APK
+        run: ./gradlew --console=plain :app:assembleGmsDebug --warning-mode summary
+        env:
+          METROLIST_BUILD_COMMIT: ${{ github.sha }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: geras-debug-apk
+          path: app/build/outputs/apk/gms/debug/*.apk

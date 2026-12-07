@@ -83,6 +83,7 @@ constructor(
         mediaMetadata: MediaMetadata,
         lyricsEntity: LyricsEntity?,
     ) {
+        com.metrolist.music.geras.lyrics.GerasLyricsVerify.clearUserChosen(mediaMetadata.id)
         database.query {
             lyricsEntity?.let(::delete)
             val lyricsWithProvider =

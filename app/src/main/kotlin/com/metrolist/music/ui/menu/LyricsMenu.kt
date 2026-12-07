@@ -132,6 +132,7 @@ fun LyricsMenu(
             initialTextFieldValue = TextFieldValue(lyricsProvider()?.lyrics.orEmpty()),
             singleLine = false,
             onDone = {
+                com.metrolist.music.geras.lyrics.GerasLyricsVerify.markUserChosen(mediaMetadataProvider().id)
                 database.query {
                     upsert(
                         LyricsEntity(
@@ -277,6 +278,7 @@ fun LyricsMenu(
                         .clickable {
                             onDismiss()
                             viewModel.cancelSearch()
+                            com.metrolist.music.geras.lyrics.GerasLyricsVerify.markUserChosen(searchMediaMetadata.id)
                             database.query {
                                 upsert(
                                     LyricsEntity(

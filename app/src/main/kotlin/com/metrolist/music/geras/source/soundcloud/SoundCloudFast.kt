@@ -55,17 +55,37 @@ object SoundCloudFast {
         return SoundcloudParsingHelper.clientId()
     }
 
+    private class ApiException(val code: Int) : java.io.IOException("SoundCloud API $code")
+
+    /**
+     * SoundCloud rotates its public client_id. NewPipe caches the old one for the whole process,
+     * so a 401/403 drops that cache (it has no public reset) and the call is made once more.
+     */
+    private fun resetClientId() {
+        runCatching {
+            SoundcloudParsingHelper::class.java.getDeclaredField("clientId").apply { isAccessible = true }.set(null, null)
+        }
+    }
+
+    private fun api(urlFor: (clientId: String) -> String): String =
+        try {
+            get(urlFor(clientId()))
+        } catch (e: ApiException) {
+            if (e.code != 401 && e.code != 403) throw e
+            resetClientId()
+            get(urlFor(clientId()))
+        }
+
     /** Fetches the API key and opens the connection ahead of the first tap. */
     fun warmUp() {
         runCatching {
-            val id = clientId()
-            get("$API/search/tracks?q=a&client_id=$id&limit=1")
+            api { id -> "$API/search/tracks?q=a&client_id=$id&limit=1" }
         }
     }
 
     private fun get(url: String): String {
         client.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r ->
-            if (!r.isSuccessful) error("SoundCloud API ${r.code}")
+            if (!r.isSuccessful) throw ApiException(r.code)
             return r.body?.string() ?: error("empty body")
         }
     }
@@ -105,7 +125,7 @@ object SoundCloudFast {
 
     /** Track search. Throws on network errors, so "not found" and "could not ask" stay distinct. */
     fun search(query: String, limit: Int = 10): List<Track> {
-        val raw = get("$API/search/tracks?q=${URLEncoder.encode(query, "UTF-8")}&client_id=${clientId()}&limit=$limit")
+        val raw = api { id -> "$API/search/tracks?q=${URLEncoder.encode(query, "UTF-8")}&client_id=$id&limit=$limit" }
         val list = (Json.parseToJsonElement(raw) as JsonObject)["collection"] as? JsonArray ?: return emptyList()
         return list.mapNotNull { (it as? JsonObject)?.let(::parse) }
     }
@@ -116,7 +136,7 @@ object SoundCloudFast {
      */
     fun searchAll(query: String, kind: String?, limit: Int = 30): Pair<List<Track>, List<Other>> {
         val path = if (kind == null) "search" else "search/$kind"
-        val raw = get("$API/$path?q=${URLEncoder.encode(query, "UTF-8")}&client_id=${clientId()}&limit=$limit")
+        val raw = api { id -> "$API/$path?q=${URLEncoder.encode(query, "UTF-8")}&client_id=$id&limit=$limit" }
         val list = ((Json.parseToJsonElement(raw) as JsonObject)["collection"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val found = mutableListOf<Track>()
         val others = mutableListOf<Other>()
@@ -135,7 +155,7 @@ object SoundCloudFast {
     }
 
     private fun track(id: String): Track? =
-        tracks[id] ?: (Json.parseToJsonElement(get("$API/tracks/$id?client_id=${clientId()}")) as? JsonObject)?.let(::parse)
+        tracks[id] ?: (Json.parseToJsonElement(api { cid -> "$API/tracks/$id?client_id=$cid" }) as? JsonObject)?.let(::parse)
 
     /** HLS playlist URL of a full, unencrypted stream; null when the track has none. */
     fun streamUrl(trackId: String): String? {
@@ -143,7 +163,7 @@ object SoundCloudFast {
         val t = track(trackId) ?: return null
         val endpoint = t.transcoding ?: return null
         val auth = t.authorization?.let { "&track_authorization=$it" }.orEmpty()
-        val url = (Json.parseToJsonElement(get("$endpoint?client_id=${clientId()}$auth")) as? JsonObject)?.str("url") ?: return null
+        val url = (Json.parseToJsonElement(api { cid -> "$endpoint?client_id=$cid$auth" }) as? JsonObject)?.str("url") ?: return null
         streams[trackId] = url to System.currentTimeMillis()
         return url
     }

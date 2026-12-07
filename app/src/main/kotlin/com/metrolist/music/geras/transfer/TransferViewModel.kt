@@ -71,10 +71,11 @@ class TransferViewModel @Inject constructor(
         job = viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
+                    val fallback = context.getString(R.string.geras_transfer_default_name)
                     val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "Импорт"
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: fallback
                     val text = context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }.orEmpty()
-                    TransferReaders.parseFile(name, text)
+                    TransferReaders.parseFile(name, text, fallback)
                 }
             }.onSuccess(::startMatching).onFailure(::fail)
         }
@@ -152,24 +153,32 @@ class TransferViewModel @Inject constructor(
         _state.update { it.copy(busy = true) }
         viewModelScope.launch(Dispatchers.IO) {
             val playlist = PlaylistEntity(name = name, bookmarkedAt = LocalDateTime.now(), isEditable = true, thumbnailUrl = s.playlist.cover)
-            database.transaction {
-                insert(playlist)
-                matches.forEachIndexed { pos, m ->
-                    insert(
-                        MediaMetadata(
-                            id = m.id,
-                            title = m.title,
-                            artists = m.artists.mapIndexed { i, a -> MediaMetadata.Artist(m.artistIds.getOrNull(i), a) },
-                            duration = m.durationSec ?: -1,
-                            thumbnailUrl = m.thumbnail,
-                            album = m.albumId?.let { MediaMetadata.Album(it, m.album.orEmpty()) },
-                        ),
-                    )
-                    insert(PlaylistSongMap(songId = m.id, playlistId = playlist.id, position = pos))
+            val saved = runCatching {
+                database.transaction {
+                    insert(playlist)
+                    matches.forEachIndexed { pos, m ->
+                        insert(
+                            MediaMetadata(
+                                id = m.id,
+                                title = m.title,
+                                artists = m.artists.mapIndexed { i, a -> MediaMetadata.Artist(m.artistIds.getOrNull(i), a) },
+                                duration = m.durationSec ?: -1,
+                                thumbnailUrl = m.thumbnail,
+                                album = m.albumId?.let { MediaMetadata.Album(it, m.album.orEmpty()) },
+                            ),
+                        )
+                        insert(PlaylistSongMap(songId = m.id, playlistId = playlist.id, position = pos))
+                    }
                 }
+            }.isSuccess
+            _state.update {
+                it.copy(
+                    busy = false,
+                    savedPlaylistId = playlist.id.takeIf { saved },
+                    error = if (saved) it.error else context.getString(R.string.geras_transfer_save_failed),
+                )
             }
-            _state.update { it.copy(busy = false, savedPlaylistId = playlist.id) }
-            withContext(Dispatchers.Main) { onDone(playlist.id) }
+            withContext(Dispatchers.Main) { onDone(playlist.id.takeIf { saved }) }
         }
     }
 

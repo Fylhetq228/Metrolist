@@ -7,9 +7,7 @@ import android.widget.Toast
 import androidx.media3.common.Player
 import com.metrolist.music.R
 import com.metrolist.music.extensions.metadata
-import com.metrolist.music.extensions.toMediaItem
 import com.metrolist.music.geras.source.ItemKind
-import com.metrolist.music.geras.source.soundcloud.SoundCloudSource.toMetadata
 import com.metrolist.music.geras.transfer.SourceTrack
 import com.metrolist.music.geras.transfer.TransferMatcher
 import com.metrolist.music.geras.transfer.MatchCandidate
@@ -53,10 +51,14 @@ object GerasRescue {
                 onGiveUp()
                 return@launch
             }
-            // Keep the YouTube metadata the user knows, only swap the audio source.
-            val item = match.toMetadata().copy(title = meta.title, artists = meta.artists, album = meta.album, thumbnailUrl = meta.thumbnailUrl ?: match.thumbnail).toMediaItem()
-            player.replaceMediaItem(index, item)
-            if (player.currentMediaItemIndex != index) player.seekTo(index, 0)
+            // Keep the queue item (its YouTube id, likes, history, playlists); only its audio
+            // now comes from SoundCloud. Re-adding the item makes the player build a new source.
+            GerasScFirst.force(mediaId, match.id.removePrefix(SoundCloudSource.ID_PREFIX))
+            val item = player.getMediaItemAt(index)
+            val wasCurrent = player.currentMediaItemIndex == index
+            player.removeMediaItem(index)
+            player.addMediaItem(index, item)
+            if (wasCurrent || player.currentMediaItemIndex != index) player.seekTo(index, 0)
             player.prepare()
             player.play()
             main.post { Toast.makeText(context, R.string.geras_rescue_toast, Toast.LENGTH_LONG).show() }

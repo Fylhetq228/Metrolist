@@ -351,4 +351,7 @@
     <string name="geras_eq_for_track">Подходит этому треку</string>
     <string name="geras_eq_for_track_wait">Слушаю трек, чтобы подсказать пресет…</string>
     <string name="geras_apply">Применить</string>
+    <string name="geras_transfer_save_failed">Не удалось сохранить плейлист</string>
+    <string name="geras_transfer_default_name">Импорт</string>
+    <string name="geras_transfer_source_file">Файл</string>
 </resources>

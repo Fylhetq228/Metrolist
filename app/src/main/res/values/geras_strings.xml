@@ -349,4 +349,7 @@
     <string name="geras_eq_for_track">Suits this track</string>
     <string name="geras_eq_for_track_wait">Listening to the track to suggest a preset…</string>
     <string name="geras_apply">Apply</string>
+    <string name="geras_transfer_save_failed">Couldn\'t save the playlist</string>
+    <string name="geras_transfer_default_name">Import</string>
+    <string name="geras_transfer_source_file">File</string>
 </resources>

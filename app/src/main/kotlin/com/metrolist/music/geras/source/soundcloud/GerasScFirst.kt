@@ -72,7 +72,21 @@ object GerasScFirst {
     fun onError(ytId: String?) {
         // Only until the app restarts: the failure may be an expired link or a bad connection,
         // not a reason to give up on the SoundCloud copy for good.
-        if (ytId != null && substituted.remove(ytId)) matches[ytId] = NONE
+        if (ytId != null && substituted.remove(ytId)) {
+            matches[ytId] = NONE
+            forced.remove(ytId)
+        }
+    }
+
+    /**
+     * YouTube ids that must play from a given SoundCloud track for this session (YouTube refused
+     * them). The queue item keeps its YouTube id, so likes, history and playlists stay intact.
+     */
+    private val forced = ConcurrentHashMap<String, String>()
+
+    fun force(ytId: String, scId: String) {
+        forced[ytId] = scId
+        matches[ytId] = scId
     }
 
     fun isEligible(id: String) = !SoundCloudSource.isScId(id) && !id.startsWith("http") && !id.startsWith("content") && !id.startsWith("file")
@@ -106,6 +120,7 @@ object GerasScFirst {
 
     /** SoundCloud track id for [meta], waiting at most [budgetMs]; null means "play from YouTube". */
     fun resolveBlocking(meta: MediaMetadata, budgetMs: Long): String? {
+        forced[meta.id]?.let { return it }
         cached(meta.id)?.let { return it.ifEmpty { null } }
         val job = match(meta)
         return runBlocking { withTimeoutOrNull(budgetMs) { job.await() } }
@@ -139,6 +154,7 @@ object GerasScFirst {
     class Factory(private val delegate: MediaSource.Factory) : MediaSource.Factory by delegate {
         override fun createMediaSource(mediaItem: MediaItem): MediaSource {
             val meta = mediaItem.metadata
+            if (meta != null && forced.containsKey(mediaItem.mediaId)) return DeferredSource(mediaItem, meta, delegate)
             // A downloaded or fully cached YouTube copy plays instantly and offline: keep it.
             if (!enabled || meta == null || !isEligible(mediaItem.mediaId) || meta.isEpisode || meta.uploadEntityId != null ||
                 runCatching { hasLocalCopy(mediaItem.mediaId) }.getOrDefault(false)
@@ -155,14 +171,15 @@ object GerasScFirst {
         private val meta: MediaMetadata,
         private val delegate: MediaSource.Factory,
     ) : CompositeMediaSource<Int>() {
-        @Volatile private var released = false
+        /** Bumped on every prepare and release, so a lookup that finishes late is dropped. */
+        private val generation = java.util.concurrent.atomic.AtomicInteger()
         private var child: MediaSource? = null
 
         override fun getMediaItem(): MediaItem = item
 
         override fun prepareSourceInternal(mediaTransferListener: TransferListener?) {
             super.prepareSourceInternal(mediaTransferListener)
-            released = false
+            val gen = generation.incrementAndGet()
             val handler: Handler = Util.createHandlerForCurrentLooper()
             Thread {
                 // Already matched: instant. Otherwise give SoundCloud a moment, then use YouTube.
@@ -181,7 +198,7 @@ object GerasScFirst {
                     delegate.createMediaSource(item)
                 }
                 handler.post {
-                    if (released) return@post
+                    if (gen != generation.get() || child != null) return@post
                     child = source
                     prepareChildSource(0, source)
                 }
@@ -200,7 +217,7 @@ object GerasScFirst {
         }
 
         override fun releaseSourceInternal() {
-            released = true
+            generation.incrementAndGet()
             child = null
             super.releaseSourceInternal()
         }
