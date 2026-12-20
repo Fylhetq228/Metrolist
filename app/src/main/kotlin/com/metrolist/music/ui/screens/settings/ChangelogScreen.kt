@@ -66,8 +66,8 @@ fun ChangelogScreen(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -89,20 +89,9 @@ fun ChangelogScreen(
                 }
 
                 item {
-                    val density = LocalDensity.current
-                    val stroke = remember(density) {
-                        Stroke(width = with(density) { 3.dp.toPx() }, cap = StrokeCap.Round)
-                    }
-                    LinearWavyProgressIndicator(
-                        progress = { 1f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.Transparent,
-                        stroke = stroke,
-                        trackStroke = stroke,
-                        amplitude = { 1f }
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                        modifier = Modifier.padding(horizontal = 32.dp),
                     )
                 }
 
@@ -138,8 +127,8 @@ fun ChangelogScreen(
                     onClick = { uriHandler.openUri(githubReleasesUrl) },
                     icon = { Icon(painterResource(R.drawable.github), contentDescription = null, modifier = Modifier.size(24.dp)) },
                     text = { Text(stringResource(R.string.view_on_github)) },
-                    containerColor = MaterialTheme.colorScheme.onPrimary,
-                    contentColor = MaterialTheme.colorScheme.primary
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -180,7 +169,7 @@ fun ReleaseItem(release: ReleaseInfo) {
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer
             ),
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(22.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 MarkdownText(release.description)
