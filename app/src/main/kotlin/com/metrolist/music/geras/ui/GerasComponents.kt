@@ -51,7 +51,7 @@ fun GerasPill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
         contentAlignment = Alignment.Center,
         modifier = modifier
             .gerasBounce(0.93f)
-            .height(36.dp)
+            .height(44.dp)
             .clip(RoundedCornerShape(50))
             .background(bg)
             .clickable(onClick = onClick)
