@@ -183,7 +183,7 @@ fun gerasColorScheme(hue: Float, sat: Float, dark: Boolean, amoled: Boolean, mon
             tertiary = hsl(h + 35f, accentSat * 0.8f, 0.40f),
             onTertiary = Color.White,
             tertiaryContainer = hsl(h + 35f, s * 0.6f, 0.88f),
-            onTertiaryContainer = hsl(h, s * 0.5f, 0.15f),
+            onTertiaryContainer = hsl(h + 35f, 0.5f, 0.15f),
             background = hsl(h, s * 0.5f, 0.965f),
             onBackground = hsl(h, 0.2f, 0.10f),
             surface = hsl(h, s * 0.5f, 0.965f),
