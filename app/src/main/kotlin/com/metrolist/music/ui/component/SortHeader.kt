@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -50,7 +51,7 @@ inline fun <reified T : Enum<T>> SortHeader(
     ) {
         Text(
             text = stringResource(sortTypeText(sortType)),
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelLarge,
             modifier =
             Modifier
@@ -66,6 +67,8 @@ inline fun <reified T : Enum<T>> SortHeader(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             modifier = Modifier.widthIn(min = 172.dp),
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             enumValues<T>().forEach { type ->
                 DropdownMenuItem(
@@ -102,11 +105,11 @@ inline fun <reified T : Enum<T>> SortHeader(
         if (sortType != PlaylistSongSortType.CUSTOM && showDescending == true) {
             ResizableIconButton(
                 icon = if (sortDescending) R.drawable.arrow_downward else R.drawable.arrow_upward,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier =
                 Modifier
-                    .size(32.dp)
-                    .padding(8.dp),
+                    .size(44.dp)
+                    .padding(6.dp),
                 onClick = { onSortDescendingChange(!sortDescending) },
             )
         }

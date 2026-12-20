@@ -8,6 +8,8 @@ package com.metrolist.music.ui.component
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -29,6 +31,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import com.metrolist.music.R
+import com.metrolist.music.geras.ui.gerasGlass
 
 @Composable
 fun LibrarySearchHeader(
@@ -51,7 +54,17 @@ fun LibrarySearchHeader(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (isSearchActive) {
+                    Modifier
+                        .padding(horizontal = 12.dp)
+                        .gerasGlass(RoundedCornerShape(50))
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         if (isSearchActive) {
             TextField(
