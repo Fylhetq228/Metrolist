@@ -272,11 +272,11 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
                 .fillMaxWidth()
-                .height(68.dp)
-                .gerasGlass(RoundedCornerShape(26.dp))
-                .padding(5.dp),
+                .height(62.dp)
+                .gerasGlass(RoundedCornerShape(50))
+                .padding(4.dp),
         ) {
             val widthPx = with(density) { maxWidth.toPx() }
             val tabW = widthPx / tabs.size.coerceAtLeast(1)
@@ -335,13 +335,13 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
             Box(
                 dropModifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(
                         Brush.verticalGradient(
-                            listOf(scheme.onSurface, scheme.onSurface.copy(alpha = 0.86f)),
+                            listOf(scheme.onSurface.copy(alpha = 0.20f + 0.06f * lift), scheme.onSurface.copy(alpha = 0.08f)),
                         ),
                     )
-                    .glassLighting(RoundedCornerShape(20.dp), strength = 0.9f + lift * 0.4f),
+                    .glassLighting(RoundedCornerShape(50), strength = 0.9f + lift * 0.4f),
             )
 
             Row(
@@ -372,6 +372,7 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                     },
             ) {
                 tabs.forEachIndexed { tabIndex, tab ->
+                    val sel by animateFloatAsState(if (tab.selected) 1f else 0f, spring(), label = "navSel")
                     val pop = remember { Animatable(1f) }
                     androidx.compose.runtime.LaunchedEffect(tab.selected) {
                         if (tab.selected) {
@@ -396,7 +397,7 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                         Icon(
                             painter = painterResource(if (tab.selected) tab.iconActive else tab.icon),
                             contentDescription = tab.label,
-                            tint = if (tab.selected) scheme.surface else scheme.onSurface.copy(alpha = 0.58f),
+                            tint = scheme.onSurface.copy(alpha = 0.6f + 0.4f * sel),
                             modifier = Modifier
                                 .size(22.dp)
                                 .graphicsLayer {
@@ -408,7 +409,7 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                             text = tab.label,
                             fontSize = 10.sp,
                             fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (tab.selected) scheme.surface else scheme.onSurface.copy(alpha = 0.58f),
+                            color = scheme.onSurface.copy(alpha = 0.6f + 0.4f * sel),
                             maxLines = 1,
                         )
                     }
@@ -441,10 +442,10 @@ fun GerasMiniPlayer(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.gerasBounce(0.96f)
                 .padding(horizontal = 12.dp)
-                .padding(top = 2.dp)
+                .padding(top = 4.dp)
                 .fillMaxWidth()
-                .height(60.dp)
-                .gerasGlass(RoundedCornerShape(22.dp))
+                .height(58.dp)
+                .gerasGlass(RoundedCornerShape(50))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -467,33 +468,13 @@ fun GerasMiniPlayer(
                         onDragCancel = { scope.launch { offset.animateTo(0f, spring()) } },
                     )
                 }
-                .padding(start = 9.dp, end = 10.dp)
-                .drawBehind {
-                    val duration = durationState.longValue
-                    val progress = if (duration > 0L) (positionState.longValue.toFloat() / duration).coerceIn(0f, 1f) else 0f
-                    val inset = 22.dp.toPx()
-                    val y = size.height - 1.5.dp.toPx()
-                    drawLine(
-                        scheme.onSurface.copy(alpha = 0.12f),
-                        Offset(inset, y),
-                        Offset(size.width - inset, y),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                    drawLine(
-                        scheme.primary,
-                        Offset(inset, y),
-                        Offset(inset + (size.width - inset * 2) * progress, y),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                },
+                .padding(start = 7.dp, end = 6.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(44.dp)
                     .graphicsLayer { translationX = offset.value * 0.4f }
-                    .clip(RoundedCornerShape(15.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(scheme.surfaceVariant),
             ) {
                 androidx.compose.animation.Crossfade(targetState = metadata?.thumbnailUrl, animationSpec = androidx.compose.animation.core.tween(350), label = "miniCover") { url ->
@@ -549,8 +530,7 @@ fun GerasMiniPlayer(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.gerasBounce(0.96f)
                     .size(44.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(scheme.onSurface)
+                    .clip(RoundedCornerShape(50))
                     .clickable { playerConnection.togglePlayPause() },
             ) {
                 AnimatedContent(
@@ -561,7 +541,7 @@ fun GerasMiniPlayer(
                     Icon(
                         painter = painterResource(if (playing) R.drawable.pause else R.drawable.play),
                         contentDescription = null,
-                        tint = scheme.surface,
+                        tint = scheme.onSurface,
                         modifier = Modifier.size(26.dp),
                     )
                 }
