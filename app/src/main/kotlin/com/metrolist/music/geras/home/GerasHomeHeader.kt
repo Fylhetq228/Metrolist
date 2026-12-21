@@ -1,12 +1,6 @@
 package com.metrolist.music.geras.home
 
-import com.metrolist.music.geras.ui.gerasPanelFill
-
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,16 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,11 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
@@ -49,7 +36,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,19 +45,15 @@ import com.metrolist.music.LocalNavController
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
 import com.metrolist.music.constants.AppBarHeight
-import com.metrolist.music.models.toMediaMetadata
-import com.metrolist.music.playback.queues.YouTubeQueue
-import com.metrolist.music.ui.utils.resize
-import com.metrolist.music.viewmodels.HomeViewModel
 import com.metrolist.music.geras.ui.gerasAppear
 import com.metrolist.music.geras.ui.gerasBounce
+import com.metrolist.music.geras.ui.gerasPanelFill
+import com.metrolist.music.models.toMediaMetadata
+import com.metrolist.music.ui.utils.resize
+import com.metrolist.music.viewmodels.HomeViewModel
 
 private enum class WaveMode { USUAL, DISCOVER }
 
-/**
- * "My wave" block at the top of Home: a loose collage of covers from what you play, a big
- * play button that starts an endless YTM radio seeded from your taste, and recent history.
- */
 @Composable
 fun GerasHomeHeader(viewModel: HomeViewModel) {
     val navController = LocalNavController.current
@@ -92,14 +74,11 @@ fun GerasHomeHeader(viewModel: HomeViewModel) {
         } else {
             quickPicks.orEmpty().mapNotNull { it.song.thumbnailUrl }
         }
-        // Quick picks may still be loading (or empty offline): fall back to what you play most.
-        (list + recentTop.mapNotNull { it.song.thumbnailUrl }).distinct().take(4).map { it.resize(400, 400) }
+        (list + recentTop.mapNotNull { it.song.thumbnailUrl }).distinct().take(4).map { it.resize(700, 700) }
     }
 
     val waveTitle = stringResource(R.string.geras_my_wave)
     val startWave: () -> Unit = {
-        // Seeds come from your listening inside the wave itself; a seed track is only a fallback
-        // for a fresh install with no history yet.
         val fallback = quickPicks?.randomOrNull()?.toMediaMetadata() ?: discover?.randomOrNull()?.seed?.toMediaMetadata()
             ?: latest?.song?.toMediaMetadata()
         playerConnection.playQueue(
@@ -112,7 +91,6 @@ fun GerasHomeHeader(viewModel: HomeViewModel) {
         )
     }
 
-    // Home hides Metrolist's top bar; pull the header up into the space reserved for it.
     Column(
         Modifier
             .layout { measurable, constraints ->
@@ -123,106 +101,160 @@ fun GerasHomeHeader(viewModel: HomeViewModel) {
                 }
             }
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 14.dp),
     ) {
-        Row(verticalAlignment = Alignment.Top, modifier = Modifier.gerasAppear(0).fillMaxWidth().padding(top = 8.dp)) {
-            Text(
-                text = stringResource(R.string.geras_my_wave),
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp, lineHeight = 50.sp),
-                color = scheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            HeaderIcon(R.drawable.history) { navController.navigate("history") }
-            // Room for the profile button that floats over every tab (top right).
-            Spacer(Modifier.width(54.dp))
-        }
-
         Box(
             Modifier
-                .gerasAppear(1)
+                .gerasAppear(0)
                 .fillMaxWidth()
-                .height(250.dp)
-                .padding(top = 12.dp),
+                .height(342.dp)
+                .clip(RoundedCornerShape(34.dp))
+                .background(scheme.surfaceContainerLow),
         ) {
-            // Soft swoosh behind the collage.
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .offset(x = 40.dp, y = (-10).dp)
-                    .size(width = 360.dp, height = 46.dp)
-                    .rotate(-28f)
-                    .clip(RoundedCornerShape(50))
-                    .background(Brush.horizontalGradient(listOf(Color.Transparent, scheme.primary.copy(alpha = 0.22f), Color.Transparent))),
-            )
-            val floatAnim = rememberInfiniteTransition(label = "waveFloat")
-            val bob by floatAnim.animateFloat(0f, 1f, infiniteRepeatable(tween(3200), RepeatMode.Reverse), label = "bob")
-            Cover(covers.getOrNull(0), 120.dp, Modifier.align(Alignment.TopStart).offset(y = 10.dp).graphicsLayer { translationY = bob * 6f })
-            Cover(covers.getOrNull(1), 66.dp, Modifier.align(Alignment.TopEnd).offset(x = (-14).dp).graphicsLayer { translationY = -bob * 5f })
-            Cover(covers.getOrNull(2), 60.dp, Modifier.align(Alignment.Center).offset(x = 38.dp, y = (-6).dp).graphicsLayer { translationY = bob * 4f }, circle = true)
-            // Breathing halo around the play button, like a soft sonar ping.
-            val ping by floatAnim.animateFloat(0f, 1f, infiniteRepeatable(tween(2400), RepeatMode.Restart), label = "ping")
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = (-6).dp)
-                    .size(76.dp)
-                    .graphicsLayer {
-                        val k = 1f + ping * 0.45f
-                        scaleX = k
-                        scaleY = k
-                        alpha = (1f - ping) * 0.45f
-                    }
-                    .clip(RoundedCornerShape(50))
-                    .background(scheme.primary),
+            AsyncImage(
+                model = covers.firstOrNull(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                alpha = 0.72f,
             )
             Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.gerasBounce(0.94f)
-                    .align(Alignment.BottomEnd)
-                    .offset(x = (-6).dp)
-                    .size(76.dp)
-                    .shadow(18.dp, RoundedCornerShape(50), spotColor = scheme.primary)
-                    .clip(RoundedCornerShape(50))
-                    .background(scheme.primary)
-                    .clickable(onClick = startWave),
-            ) {
-                Icon(painterResource(R.drawable.play), null, tint = scheme.onPrimary, modifier = Modifier.size(36.dp))
-            }
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.18f),
+                            0.38f to Color.Black.copy(alpha = 0.12f),
+                            1f to Color.Black.copy(alpha = 0.94f),
+                        ),
+                    ),
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to scheme.primary.copy(alpha = 0.24f),
+                            0.65f to Color.Transparent,
+                        ),
+                    ),
+            )
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             ) {
-                ModeChip(stringResource(R.string.geras_wave_usual), mode == WaveMode.USUAL) { mode = WaveMode.USUAL }
-                ModeChip(stringResource(R.string.geras_wave_discover), mode == WaveMode.DISCOVER) { mode = WaveMode.DISCOVER }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.34f))
+                        .padding(4.dp),
+                ) {
+                    ModeChip(stringResource(R.string.geras_wave_usual), mode == WaveMode.USUAL) { mode = WaveMode.USUAL }
+                    ModeChip(stringResource(R.string.geras_wave_discover), mode == WaveMode.DISCOVER) { mode = WaveMode.DISCOVER }
+                }
+                Spacer(Modifier.weight(1f))
+                HeaderIcon(R.drawable.history) { navController.navigate("history") }
+                Spacer(Modifier.width(48.dp))
+            }
+
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(22.dp),
+            ) {
+                Text(
+                    text = "GERAS",
+                    color = Color.White.copy(alpha = 0.68f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 3.sp,
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = waveTitle,
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp, lineHeight = 46.sp),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .gerasBounce(0.9f)
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color.White)
+                            .clickable(onClick = startWave),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.play),
+                            contentDescription = waveTitle,
+                            tint = Color.Black,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    if (covers.size > 1) {
+                        Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
+                            covers.drop(1).take(3).forEach { cover ->
+                                AsyncImage(
+                                    model = cover,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(scheme.surfaceVariant),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
         val recent = latest?.song
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.gerasAppear(2).gerasBounce(0.94f)
-                .padding(top = 16.dp)
+            modifier = Modifier
+                .gerasAppear(1)
+                .gerasBounce(0.96f)
+                .padding(top = 12.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .gerasPanelFill(scheme.surfaceContainer)
+                .clip(RoundedCornerShape(24.dp))
+                .gerasPanelFill(scheme.surfaceContainerHigh.copy(alpha = 0.82f))
                 .clickable { navController.navigate("history") }
-                .padding(8.dp),
+                .padding(10.dp),
         ) {
             Box(
                 Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(scheme.surfaceVariant),
             ) {
-                AsyncImage(model = recent?.song?.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(
+                    model = recent?.song?.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.history), null, tint = scheme.primary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.geras_recent), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = scheme.onSurface)
-                }
+                Text(
+                    stringResource(R.string.geras_recent),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = scheme.onSurface,
+                )
                 Text(
                     text = pluralStringResource(R.plurals.geras_tracks, eventCount, eventCount),
                     fontSize = 12.sp,
@@ -231,8 +263,14 @@ fun GerasHomeHeader(viewModel: HomeViewModel) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Icon(
+                painterResource(R.drawable.navigate_next),
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -240,44 +278,35 @@ fun GerasHomeHeader(viewModel: HomeViewModel) {
 private fun HeaderIcon(icon: Int, onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.gerasBounce(0.94f)
-            .padding(start = 2.dp, top = 6.dp)
-            .size(40.dp)
+        modifier = Modifier
+            .gerasBounce(0.9f)
+            .size(42.dp)
             .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.34f))
             .clickable(onClick = onClick),
     ) {
-        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Icon(painterResource(icon), null, tint = Color.White, modifier = Modifier.size(21.dp))
     }
 }
 
 @Composable
 private fun ModeChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
+    val background by animateColorAsState(if (selected) Color.White else Color.Transparent, label = "mode")
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.gerasBounce(0.94f)
-            .height(32.dp)
+        modifier = Modifier
+            .gerasBounce(0.92f)
+            .height(34.dp)
             .clip(RoundedCornerShape(50))
-            .background(androidx.compose.animation.animateColorAsState(if (selected) scheme.onSurface.copy(alpha = 0.12f) else Color.Transparent, label = "mode").value)
+            .background(background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 13.dp),
     ) {
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) scheme.onSurface else scheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun Cover(url: String?, size: Dp, modifier: Modifier, circle: Boolean = false) {
-    val shape = if (circle) RoundedCornerShape(50) else RoundedCornerShape(size * 0.16f)
-    Box(
-        modifier
-            .size(size)
-            .shadow(16.dp, shape)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
+        Text(
+            text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) Color.Black else Color.White.copy(alpha = 0.76f),
+        )
     }
 }
