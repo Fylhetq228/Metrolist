@@ -378,9 +378,10 @@ private fun AccountCard(loggedIn: Boolean, name: String, email: String, onLogin:
         modifier = Modifier
             .fillMaxWidth()
             .gerasBounce(0.97f)
-            .gerasRaised(RoundedCornerShape(24.dp), scheme.surfaceContainerHigh, elevation = 10.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .gerasPanelFill(scheme.surfaceContainerHigh.copy(alpha = 0.88f))
             .clickable(onClick = onOpen)
-            .padding(16.dp),
+            .padding(20.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -439,7 +440,7 @@ private fun openUrl(context: Context, url: String) {
 
 private class Category(val icon: Int, val color: Color, val title: String, val hint: String, val onClick: () -> Unit)
 
-/** A titled card of sections: colored icon, name, a line on what is inside, chevron. */
+/** Large glass tiles make the main settings screen feel like part of the new Home, not a list. */
 @Composable
 private fun CategoryGroup(title: String, index: Int, rows: List<Category>) {
     val scheme = MaterialTheme.colorScheme
@@ -448,51 +449,73 @@ private fun CategoryGroup(title: String, index: Int, rows: List<Category>) {
     Column(Modifier.gerasAppear(index)) {
         Text(
             title.uppercase(),
-            fontSize = 12.sp,
-            letterSpacing = 0.8.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp,
+            letterSpacing = 1.6.sp,
+            fontWeight = FontWeight.Bold,
             color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp, top = 18.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 9.dp),
         )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .gerasPanelFill(scheme.surfaceContainer),
-        ) {
-            rows.forEachIndexed { i, c ->
-                if (i > 0) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(scheme.onSurface.copy(alpha = 0.07f)))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .gerasBounce(0.98f)
-                        .clickable(onClick = c.onClick)
-                        .padding(horizontal = 14.dp, vertical = 13.dp),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+        rows.chunked(2).forEach { rowItems ->
+            Row(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            ) {
+                rowItems.forEach { c ->
+                    Column(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            // Black-and-white theme: grey glass tiles with white glyphs instead of colours.
-                            .background(
-                                if (mono) {
-                                    Brush.verticalGradient(listOf(scheme.surfaceContainerHighest, scheme.surfaceContainerHigh))
-                                } else {
-                                    Brush.verticalGradient(listOf(c.color, c.color.copy(alpha = 0.78f)))
-                                },
-                            ),
+                            .weight(1f)
+                            .height(142.dp)
+                            .gerasBounce(0.96f)
+                            .clip(RoundedCornerShape(26.dp))
+                            .gerasPanelFill(scheme.surfaceContainerHigh.copy(alpha = 0.86f))
+                            .clickable(onClick = c.onClick)
+                            .padding(15.dp),
                     ) {
-                        Icon(painterResource(c.icon), null, tint = Color.White, modifier = Modifier.size(19.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (mono) {
+                                            Brush.verticalGradient(listOf(scheme.surfaceContainerHighest, scheme.surfaceContainer))
+                                        } else {
+                                            Brush.verticalGradient(listOf(c.color, c.color.copy(alpha = 0.72f)))
+                                        },
+                                    ),
+                            ) {
+                                Icon(painterResource(c.icon), null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Icon(
+                                painterResource(R.drawable.navigate_next),
+                                null,
+                                tint = scheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            c.title,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            c.hint,
+                            fontSize = 11.5.sp,
+                            lineHeight = 14.sp,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(c.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                        Text(c.hint, fontSize = 12.5.sp, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Icon(painterResource(R.drawable.navigate_next), null, tint = scheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(22.dp))
                 }
+                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -502,7 +525,7 @@ private fun CategoryGroup(title: String, index: Int, rows: List<Category>) {
 @Composable
 private fun SectionHeader(title: String, onBack: () -> Unit, backLabel: String? = null) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.padding(top = 10.dp, bottom = 12.dp)) {
+    Column(Modifier.padding(top = 10.dp, bottom = 20.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -517,7 +540,7 @@ private fun SectionHeader(title: String, onBack: () -> Unit, backLabel: String? 
         }
         Text(
             title,
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 25.sp),
+            style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp, lineHeight = 42.sp),
             color = scheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
