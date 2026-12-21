@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -133,11 +132,10 @@ fun <Int> ChoiceChipsRow(
                         modifier = Modifier.graphicsLayer(rotationZ = rotationAnimation),
                     )
                 },
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(16.dp),
                 border = null,
-                modifier = Modifier.height(44.dp),
                 colors = AssistChipDefaults.assistChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    containerColor = containerColor,
                     labelColor = MaterialTheme.colorScheme.onSurface
                 )
             )
@@ -149,8 +147,6 @@ fun <Int> ChoiceChipsRow(
             ) {
                 DropdownMenu(
                     modifier = Modifier.padding(start = 12.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     expanded = expanded,
                     onDismissRequest = {
                         expanded = false

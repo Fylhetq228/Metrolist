@@ -38,8 +38,8 @@ fun EmptyPlaceholder(
         Image(
             painter = painterResource(icon),
             contentDescription = null,
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)),
-            modifier = Modifier.size(56.dp),
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
+            modifier = Modifier.size(64.dp),
         )
 
         Spacer(Modifier.height(12.dp))
@@ -47,8 +47,6 @@ fun EmptyPlaceholder(
         Text(
             text = text,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
 }

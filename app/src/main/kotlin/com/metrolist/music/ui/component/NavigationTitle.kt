@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import com.metrolist.music.R
-import com.metrolist.music.geras.ui.gerasPanelFill
 
 @Composable
 fun NavigationTitle(
@@ -85,11 +84,22 @@ fun NavigationTitle(
         }
 
         onPlayAllClick?.let { playAllClick ->
-            com.metrolist.music.geras.ui.GerasPill(
-                text = stringResource(R.string.play_all),
-                selected = false,
+            OutlinedButton(
                 onClick = playAllClick,
-            )
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.primary
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                modifier = Modifier
+                    .height(24.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.play_all),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
         }
 
         if (onClick != null) {
@@ -98,7 +108,7 @@ fun NavigationTitle(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(50))
-                    .gerasPanelFill(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.navigate_next),
