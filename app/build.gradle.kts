@@ -23,6 +23,23 @@ val debugKeyPassword = System.getenv("METROLIST_DEBUG_KEY_PASSWORD")?.takeIf { i
 val persistentDebugKeystoreFile = file("persistent-debug.keystore")
 val workflowDebugKeystoreFile = debugKeystorePathOverride?.let(::file)
 
+if (workflowDebugKeystoreFile == null && persistentDebugKeystoreFile.length() == 0L) {
+    exec {
+        commandLine(
+            "${System.getProperty("java.home")}/bin/keytool",
+            "-genkeypair",
+            "-keystore", persistentDebugKeystoreFile.absolutePath,
+            "-storepass", "android",
+            "-alias", "androiddebugkey",
+            "-keypass", "android",
+            "-keyalg", "RSA",
+            "-keysize", "2048",
+            "-validity", "10000",
+            "-dname", "CN=Geras Debug,O=Geras,C=US",
+        )
+    }
+}
+
 plugins {
     id("com.android.application")
     alias(libs.plugins.hilt)
