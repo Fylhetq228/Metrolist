@@ -231,11 +231,11 @@ fun gerasTypography(textFamily: FontFamily = GerasFonts.manrope): Typography {
 
 /** Softer, rounder corners everywhere Material components are still used. */
 private val GerasShapes = androidx.compose.material3.Shapes(
-    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-    small = androidx.compose.foundation.shape.RoundedCornerShape(50),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(34.dp),
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+    small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(32.dp),
 )
 
 private val typographies = HashMap<String, Typography>()

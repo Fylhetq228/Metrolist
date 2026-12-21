@@ -1,5 +1,4 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.util.Base64
 import java.util.Properties
 
 val localProperties = Properties()
@@ -23,13 +22,6 @@ val debugKeyAlias = System.getenv("METROLIST_DEBUG_KEY_ALIAS")?.takeIf { it.isNo
 val debugKeyPassword = System.getenv("METROLIST_DEBUG_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "android"
 val persistentDebugKeystoreFile = file("persistent-debug.keystore")
 val workflowDebugKeystoreFile = debugKeystorePathOverride?.let(::file)
-val bundledDebugKeystoreFile = file("debug.keystore.b64")
-
-if (workflowDebugKeystoreFile == null && persistentDebugKeystoreFile.length() == 0L && bundledDebugKeystoreFile.exists()) {
-    persistentDebugKeystoreFile.writeBytes(
-        Base64.getDecoder().decode(bundledDebugKeystoreFile.readText().trim()),
-    )
-}
 
 plugins {
     id("com.android.application")
@@ -146,7 +138,7 @@ android {
             signingConfig =
                 if (workflowDebugKeystoreFile != null) {
                     signingConfigs.getByName("workflowDebug")
-                } else if (persistentDebugKeystoreFile.length() > 0L) {
+                } else if (persistentDebugKeystoreFile.exists()) {
                     signingConfigs.getByName("persistentDebug")
                 } else {
                     signingConfigs.getByName("debug")
