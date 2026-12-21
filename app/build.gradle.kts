@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Base64
 import java.util.Properties
 
 val localProperties = Properties()
@@ -26,7 +27,7 @@ val bundledDebugKeystoreFile = file("debug.keystore.b64")
 
 if (workflowDebugKeystoreFile == null && persistentDebugKeystoreFile.length() == 0L && bundledDebugKeystoreFile.exists()) {
     persistentDebugKeystoreFile.writeBytes(
-        java.util.Base64.getDecoder().decode(bundledDebugKeystoreFile.readText().trim()),
+        Base64.getDecoder().decode(bundledDebugKeystoreFile.readText().trim()),
     )
 }
 
