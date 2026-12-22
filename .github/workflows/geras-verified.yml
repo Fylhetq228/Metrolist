@@ -23,7 +23,8 @@ jobs:
         env:
           METROLIST_BUILD_COMMIT: ${{ github.sha }}
         run: |
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.3.13750724"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37" "build-tools;37.0.0" "ndk;27.3.13750724"
           ./gradlew --console=plain --max-workers=2 \
             :app:testGmsDebugUnitTest --tests 'com.metrolist.music.geras.*' \
             :app:assembleGmsRelease
