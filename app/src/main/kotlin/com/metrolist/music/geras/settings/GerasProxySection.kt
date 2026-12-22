@@ -1,7 +1,7 @@
 package com.metrolist.music.geras.settings
 
-import com.metrolist.music.geras.ui.gerasPanelFill
 
+import com.metrolist.music.geras.ui.gerasPanel
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -50,9 +50,7 @@ import com.metrolist.music.geras.ui.GerasCheckbox
 import com.metrolist.music.geras.ui.GerasSwitch
 import com.metrolist.music.geras.ui.gerasAppear
 import com.metrolist.music.geras.ui.gerasBounce
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Network section: one mode out of three (direct, built-in bypass, own proxy), the proxy server
@@ -77,8 +75,8 @@ fun GerasProxySection() {
     var yt by remember { mutableStateOf(GerasDpi.service("yt")) }
     var sc by remember { mutableStateOf(GerasDpi.service("sc")) }
     var other by remember { mutableStateOf(GerasDpi.service("other")) }
-    var checking by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<String?>(null) }
+    var checking by remember(mode, method, yt, sc, other, type, host, port, user, pass) { mutableStateOf(false) }
+    var result by remember(mode, method, yt, sc, other, type, host, port, user, pass) { mutableStateOf<String?>(null) }
 
     val ms = stringResource(R.string.geras_proxy_ms)
     val dead = stringResource(R.string.geras_proxy_dead)
@@ -131,7 +129,8 @@ fun GerasProxySection() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            method = (method + 1) % 3
+                            method = (method + 1) % 5
+                            result = null
                             GerasDpi.method = method
                         }
                         .padding(horizontal = 16.dp, vertical = 13.dp),
@@ -141,7 +140,7 @@ fun GerasProxySection() {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.geras_dpi_method), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                         Text(
-                            stringResource(when (method) { 0 -> R.string.geras_dpi_method_c; 1 -> R.string.geras_dpi_method_a; else -> R.string.geras_dpi_method_b }),
+                            stringResource(when (method) { GerasDpi.DNS_CASE -> R.string.geras_sni_case; GerasDpi.AUTO -> R.string.audio_quality_auto; 0 -> R.string.geras_dpi_method_c; 1 -> R.string.geras_dpi_method_a; else -> R.string.geras_dpi_method_b }),
                             fontSize = 12.5.sp,
                             color = scheme.onSurfaceVariant,
                         )
@@ -209,9 +208,9 @@ fun GerasProxySection() {
             checking = true
             result = null
             scope.launch {
-                val r = withContext(Dispatchers.IO) { GerasDpi.check() }
+                val r = GerasDpi.check()
                 fun fmt(v: Long?) = v?.let { String.format(ms, it) } ?: dead
-                result = String.format(resultFmt, fmt(r["yt"]), fmt(r["sc"]))
+                result = "YouTube Music · " + fmt(r["yt"]) + "\n" + String.format(resultFmt, fmt(r["web"]), fmt(r["sc"]))
                 checking = false
             }
         }
@@ -243,8 +242,7 @@ private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit)
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .gerasPanelFill(MaterialTheme.colorScheme.surfaceContainer),
+            .gerasPanel(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f), RoundedCornerShape(24.dp)),
     ) { content() }
 }
 

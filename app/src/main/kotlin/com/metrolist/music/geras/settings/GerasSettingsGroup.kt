@@ -1,7 +1,8 @@
 package com.metrolist.music.geras.settings
 
-import com.metrolist.music.geras.ui.gerasPanelFill
 
+import androidx.compose.ui.graphics.graphicsLayer
+import com.metrolist.music.geras.ui.gerasPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -50,8 +51,7 @@ fun GerasSettingsGroup(title: String?, items: List<Material3SettingsItem>, modif
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .gerasPanelFill(scheme.surfaceContainer),
+                .gerasPanel(scheme.surfaceContainer.copy(alpha = 0.78f), RoundedCornerShape(24.dp)),
         ) {
             items.forEachIndexed { index, item ->
                 // iOS-like row highlight instead of a ripple.
@@ -66,6 +66,7 @@ fun GerasSettingsGroup(title: String?, items: List<Material3SettingsItem>, modif
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { scaleX = 1f - highlight.alpha * 0.16f; scaleY = scaleX }
                         .background(highlight)
                         .clickable(interaction, indication = null, enabled = item.enabled && item.onClick != null) { item.onClick?.invoke() }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -75,8 +76,12 @@ fun GerasSettingsGroup(title: String?, items: List<Material3SettingsItem>, modif
                         item.leadingContent.invoke()
                         Spacer(Modifier.width(14.dp))
                     } else if (item.icon != null) {
-                        Box {
-                            Icon(item.icon, null, tint = scheme.onSurfaceVariant.copy(alpha = alpha), modifier = Modifier.size(22.dp))
+                        Box(
+                            modifier = Modifier.size(34.dp)
+                                .gerasPanel(scheme.onSurface.copy(alpha = 0.045f), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(item.icon, null, tint = scheme.onSurface.copy(alpha = alpha), modifier = Modifier.size(19.dp))
                             if (item.showBadge) {
                                 Box(
                                     Modifier

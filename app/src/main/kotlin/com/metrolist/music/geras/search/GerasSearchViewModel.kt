@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -128,6 +130,8 @@ class GerasSearchViewModel @Inject constructor(
             }.stateIn(viewModelScope, SharingStarted.Lazily, LibraryState())
 
     private var searchJob: Job? = null
+    private var pageJob: Job? = null
+    private var linkJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -138,23 +142,24 @@ class GerasSearchViewModel @Inject constructor(
 
     private fun runSearch(q: String, k: ItemKind?, s: String?) {
         searchJob?.cancel()
+        pageJob?.cancel()
         if (q.isEmpty()) {
             _online.value = OnlineState()
             _suggestions.value = emptyList()
             return
         }
         searchJob = viewModelScope.launch {
-            _online.value = _online.value.copy(loading = true, query = q, error = null)
+            _online.value = OnlineState(loading = true, query = q)
             val sources = MusicSources.all.filter { s == null || it.id == s }
             val primary = sources.firstOrNull() ?: MusicSources.all.first()
 
             // Pick the layout the user meant by asking which version YTM can complete.
             val alt = QueryTools.switchLayout(q)
-            val (rawSug, altSug) = coroutineScope {
+            val (rawSug, altSug) = withTimeoutOrNull(1_500L) {
                 val a = async { runCatching { primary.suggestions(q) }.getOrDefault(emptyList()) }
                 val b = async { alt?.let { runCatching { primary.suggestions(it) }.getOrDefault(emptyList()) } }
                 a.await() to b.await()
-            }
+            } ?: (emptyList<String>() to null)
             var effective = q
             var correction: Correction? = null
             if (alt != null && altSug != null && QueryTools.prefixScore(alt, altSug) > QueryTools.prefixScore(q, rawSug)) {
@@ -164,7 +169,7 @@ class GerasSearchViewModel @Inject constructor(
             _suggestions.value = (if (correction != null) altSug else rawSug).orEmpty().take(6)
 
             var pages = searchAll(sources, effective, k)
-            if (pages.isEmptyResult() && correction == null) {
+            if (pages.results.any { it.second.isSuccess } && pages.isEmptyResult() && correction == null) {
                 QueryTools.transliterate(q)?.let { tr ->
                     val alternative = searchAll(sources, tr, k)
                     if (!alternative.isEmptyResult()) {
@@ -177,6 +182,7 @@ class GerasSearchViewModel @Inject constructor(
             _online.value = pages.toState(q, effective.takeIf { it != q }, correction)
             if ((k == null || k == ItemKind.TRACK) && (s == null || s == "ytm") && LyricsLineSearch.looksLikeLine(q)) {
                 val hits = runCatching { LyricsLineSearch.search(q) }.getOrDefault(emptyList())
+                ensureActive()
                 if (hits.isNotEmpty() && _online.value.query == q) _online.value = _online.value.copy(lyricsHits = hits)
             }
         }
@@ -187,7 +193,26 @@ class GerasSearchViewModel @Inject constructor(
     private fun Pages.isEmptyResult() = results.all { (_, r) -> r.getOrNull()?.let { it.top == null && it.sections.all { s -> s.items.isEmpty() } } ?: true }
 
     private suspend fun searchAll(sources: List<com.metrolist.music.geras.source.MusicSource>, q: String, k: ItemKind?): Pages = coroutineScope {
-        Pages(sources.map { src -> async { src.id to withContext(Dispatchers.IO) { runCatching { src.search(q, k).getOrThrow() } } } }.awaitAll())
+        val partial = mutableMapOf<String, Result<SourcePage>>()
+        val jobs = sources.map { src ->
+            // NewPipe can block past coroutine cancellation. Keep its lifetime bounded by the view model.
+            async {
+                val task = viewModelScope.async(Dispatchers.IO) { runCatching { src.search(q, k).getOrThrow() } }
+                try {
+                    val result = withTimeoutOrNull(12_000L) { task.await() }
+                        ?: Result.failure(java.net.SocketTimeoutException())
+                    partial[src.id] = result
+                    if (result.isSuccess && partial.size < sources.size && _online.value.query == q) {
+                        val page = Pages(partial.toList())
+                        if (!page.isEmptyResult()) _online.value = page.toState(q, null, null).copy(loading = true)
+                    }
+                    src.id to result
+                } finally {
+                    task.cancel()
+                }
+            }
+        }
+        Pages(jobs.awaitAll())
     }
 
     private fun Pages.toState(q: String, corrected: String?, correction: Correction?): OnlineState {
@@ -216,8 +241,8 @@ class GerasSearchViewModel @Inject constructor(
     fun loadMore() {
         val state = _online.value
         val (sourceId, token) = state.continuation ?: return
-        if (state.loading) return
-        viewModelScope.launch {
+        if (state.loading || pageJob?.isActive == true) return
+        pageJob = viewModelScope.launch {
             _online.value = state.copy(loading = true)
             val page = withContext(Dispatchers.IO) { MusicSources.byId(sourceId)?.searchMore(token)?.getOrNull() }
             val extra = page?.sections?.flatMap { it.items }.orEmpty()
@@ -231,8 +256,10 @@ class GerasSearchViewModel @Inject constructor(
 
     fun useOriginalQuery() {
         val q = _online.value.query
-        viewModelScope.launch {
-            _online.value = _online.value.copy(loading = true)
+        searchJob?.cancel()
+        pageJob?.cancel()
+        searchJob = viewModelScope.launch {
+            _online.value = OnlineState(loading = true, query = q)
             val pages = searchAll(MusicSources.all.filter { source.value == null || it.id == source.value }, q, kind.value)
             _online.value = pages.toState(q, null, null)
         }
@@ -280,6 +307,8 @@ class GerasSearchViewModel @Inject constructor(
         val url = text?.trim()?.takeIf { it.startsWith("http") && it.length < 500 } ?: return
         if (url == lastLink) return
         lastLink = url
+        linkJob?.cancel()
+        _link.value = null
         // Spotify playlists and albums can only be transferred, not opened directly.
         com.metrolist.music.geras.transfer.TransferReaders.spotifyKind(url)?.let {
             _link.value = SourceItem(
@@ -293,7 +322,7 @@ class GerasSearchViewModel @Inject constructor(
             )
             return
         }
-        viewModelScope.launch {
+        linkJob = viewModelScope.launch {
             _link.value = withContext(Dispatchers.IO) {
                 runCatching { MusicSources.forUrl(url)?.resolve(url) ?: SpotifyLinks.resolve(url) }.getOrNull()
             }
@@ -301,6 +330,7 @@ class GerasSearchViewModel @Inject constructor(
     }
 
     fun dismissLink() {
+        linkJob?.cancel()
         _link.value = null
     }
 

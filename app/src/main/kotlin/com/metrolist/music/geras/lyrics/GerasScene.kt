@@ -84,7 +84,7 @@ fun GerasSceneBackdrop(thumbnailUrl: String?, base: Color, modifier: Modifier = 
                     .blur(72.dp),
             )
         }
-        val veil = if (android.os.Build.VERSION.SDK_INT >= 31) 0.5f else 0.74f
+        val veil = if (android.os.Build.VERSION.SDK_INT >= 31) 0.66f else 0.78f
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(0f to Color.Black.copy(alpha = veil - 0.08f), 0.5f to Color.Black.copy(alpha = veil), 1f to Color.Black.copy(alpha = veil + 0.18f)),

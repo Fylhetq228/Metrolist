@@ -32,8 +32,8 @@ fun ShimmerHost(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val baseModifier = modifier
+        .graphicsLayer(alpha = 0.19f)
         .shimmer()
-        .graphicsLayer(alpha = 0.99f)
 
     Column(
         horizontalAlignment = horizontalAlignment,

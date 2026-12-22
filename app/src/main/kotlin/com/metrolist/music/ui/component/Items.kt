@@ -7,6 +7,8 @@
 
 package com.metrolist.music.ui.component
 
+import com.metrolist.music.geras.ui.gerasBounce
+import com.metrolist.music.geras.ui.gerasPanel
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -79,6 +81,9 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
@@ -262,27 +267,23 @@ inline fun ListItem(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = if (isActive) {
-            modifier // playing highlight
-                .height(ListItemHeight)
-                .padding(horizontal = 8.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(
-                    color = // selected active
-                        if (isSelected == true) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
-                )
-        } else if (isSelected == true) {
-            modifier // inactive selected
-                .height(ListItemHeight)
-                .padding(horizontal = 8.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-        } else {
-            modifier // default
-                .height(ListItemHeight)
-                .padding(horizontal = 8.dp)
-        }
+        modifier = modifier
+            .gerasBounce(0.978f)
+            .height(ListItemHeight)
+            .padding(horizontal = 8.dp)
+            .then(
+                if (isActive || isSelected == true) {
+                    val opacity = when {
+                        isActive && isSelected == true -> 0.26f
+                        isSelected == true -> 0.18f
+                        else -> 0.10f
+                    }
+                    Modifier.gerasPanel(
+                        MaterialTheme.colorScheme.primary.copy(alpha = opacity),
+                        RoundedCornerShape(20.dp),
+                    )
+                } else Modifier,
+            ),
     ) {
         Box(
             modifier = Modifier.padding(6.dp),
@@ -411,15 +412,9 @@ fun GridItem(
 ) {
     val gridHeight = currentGridThumbnailHeight()
     Column(
-        modifier = if (fillMaxWidth) {
-            modifier
-                .padding(12.dp)
-                .fillMaxWidth()
-        } else {
-            modifier
-                .padding(12.dp)
-                .width(gridHeight * thumbnailRatio)
-        }
+        modifier = modifier.gerasBounce(0.96f)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+            .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier.width(gridHeight * thumbnailRatio))
     ) {
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
@@ -943,7 +938,6 @@ fun PlaylistListItem(
                     stringResource(R.string.liked) -> R.drawable.favorite_border
                     stringResource(R.string.offline) -> R.drawable.offline
                     stringResource(R.string.cached_playlist) -> R.drawable.cached
-                    // R.drawable.backup as placeholder
                     stringResource(R.string.uploaded_playlist) -> R.drawable.backup
                     else -> if (autoPlaylist) R.drawable.trending_up else R.drawable.queue_music
                 }
@@ -1043,23 +1037,50 @@ fun PlaylistGridItem(
                     stringResource(R.string.liked) -> R.drawable.favorite_border
                     stringResource(R.string.offline) -> R.drawable.offline
                     stringResource(R.string.cached_playlist) -> R.drawable.cached
-                    // R.drawable.backup as placeholder
                     stringResource(R.string.uploaded_playlist) -> R.drawable.backup
                     else -> if (autoPlaylist) R.drawable.trending_up else R.drawable.queue_music
                 }
+                val glow = when (painter) {
+                    R.drawable.favorite_border -> Color(0xFFFF7FAD)
+                    R.drawable.offline -> Color(0xFF61DBC9)
+                    R.drawable.cached -> Color(0xFF7FAAFF)
+                    R.drawable.trending_up -> Color(0xFFC599FF)
+                    else -> MaterialTheme.colorScheme.primary
+                }
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().drawWithCache {
+                        val radius = size.minDimension.coerceAtLeast(1f)
+                        val haze = Brush.radialGradient(
+                            listOf(glow.copy(alpha = .42f), glow.copy(alpha = .06f)),
+                            center = androidx.compose.ui.geometry.Offset(size.width * .18f, size.height * .1f),
+                            radius = radius,
+                        )
+                        val groove = Stroke(.8.dp.toPx())
+                        onDrawBehind {
+                            drawRect(haze)
+                            for (ring in 1..7) {
+                                drawCircle(
+                                    color = glow.copy(alpha = .20f - ring * .02f),
+                                    radius = radius * (.26f + ring * .036f),
+                                    style = groove,
+                                )
+                            }
+                        }
+                    },
                 ) {
                     Icon(
                         painter = painterResource(painter),
                         contentDescription = null,
-                        tint = LocalContentColor.current.copy(alpha = 0.8f),
-                        modifier = Modifier.size(width / 2)
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .size(width * 0.54f)
+                            .gerasPanel(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), CircleShape)
+                            .padding(width * 0.12f)
                     )
                 }
             },
-            shape = RoundedCornerShape(ThumbnailCornerRadius)
+            shape = RoundedCornerShape(18)
         )
     },
     fillMaxWidth = fillMaxWidth,
@@ -1674,8 +1695,7 @@ fun PlaylistThumbnail(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(size)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .gerasPanel(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f), shape)
         ) {
             placeHolder()
         }
@@ -1742,8 +1762,7 @@ fun BoxScope.OverlayPlayButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = ActiveBoxAlpha))
+                .gerasPanel(Color.Black.copy(alpha = ActiveBoxAlpha), CircleShape)
         ) {
             Icon(
                 painter = painterResource(R.drawable.play),
@@ -1773,8 +1792,7 @@ fun BoxScope.OverlayEditButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = ActiveBoxAlpha))
+                .gerasPanel(Color.Black.copy(alpha = ActiveBoxAlpha), CircleShape)
                 .padding(0.dp)
                 .clickable(onClick = onClick)
         ) {
@@ -1805,8 +1823,7 @@ fun BoxScope.AlbumPlayButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = ActiveBoxAlpha))
+                .gerasPanel(Color.Black.copy(alpha = ActiveBoxAlpha), CircleShape)
                 .clickable(onClick = onClick)
         ) {
             Icon(

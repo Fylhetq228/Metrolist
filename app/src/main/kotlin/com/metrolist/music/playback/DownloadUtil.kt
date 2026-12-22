@@ -78,6 +78,7 @@ constructor(
     private val songUrlCache = StreamUrlCache()
     private val streamHttpClient =
         OkHttpClient.Builder()
+            .apply { if (YouTube.proxy == null) com.metrolist.innertube.GerasTransport.configure(this) }
             .proxy(YouTube.proxy)
             .proxyAuthenticator { _, response ->
                 YouTube.proxyAuth?.let { auth ->
@@ -100,13 +101,13 @@ constructor(
                 .setCache(playerCache)
                 .setCacheWriteDataSinkFactory(null)
                 .setUpstreamDataSourceFactory(
-                    OkHttpDataSource.Factory(streamHttpClient),
+                    SabrDataSource.Factory(OkHttpDataSource.Factory(streamHttpClient)),
                 ),
         ) { dataSpec ->
             val mediaId = dataSpec.key ?: error("No media id")
-            val length = if (dataSpec.length >= 0) dataSpec.length else 1
+            val length = dataSpec.length
 
-            if (playerCache.isCached(mediaId, dataSpec.position, length)) {
+            if (length > 0 && playerCache.isCached(mediaId, dataSpec.position, length)) {
                 return@Factory dataSpec
             }
 
@@ -126,12 +127,13 @@ constructor(
                         isUploaded = song?.isUploaded,
                     ),
                     allowBoundedRange = false,
+                    allowSabr = true,
                 )
             }.getOrThrow()
             val format = playbackData.format
 
             val actualContentLength =
-                format.contentLength?.takeIf { it > 0L } ?: run {
+                format.contentLength?.takeIf { it > 0L } ?: if (playbackData.sabr != null) null else run {
                     val request = okhttp3.Request.Builder()
                         .get()
                         .url(playbackData.streamUrl)
@@ -201,7 +203,9 @@ constructor(
             // googlevideo throttles unbounded requests to roughly playback speed; a range param covering
             // the whole file lets the download run at full speed.
             val streamUrl =
-                if (actualContentLength != null && "&range=" !in playbackData.streamUrl) {
+                if (playbackData.sabr != null) {
+                    "sabr://audio/$mediaId"
+                } else if (actualContentLength != null && "&range=" !in playbackData.streamUrl) {
                     "${playbackData.streamUrl}&range=0-${actualContentLength - 1}"
                 } else {
                     playbackData.streamUrl
@@ -216,6 +220,7 @@ constructor(
                 requireBoundedRange = playbackData.requireBoundedRange,
                 rangeChunkSizeBytes = playbackData.rangeChunkSizeBytes,
                 useRangeChunks = playbackData.useRangeChunks,
+                sabr = playbackData.sabr,
                 expectedGeneration = cacheGeneration,
             )
             dataSpec.withResolvedStream(
@@ -226,6 +231,7 @@ constructor(
                     requireBoundedRange = playbackData.requireBoundedRange,
                     rangeChunkSizeBytes = playbackData.rangeChunkSizeBytes,
                     useRangeChunks = playbackData.useRangeChunks,
+                    sabr = playbackData.sabr,
                 ),
             )
         }

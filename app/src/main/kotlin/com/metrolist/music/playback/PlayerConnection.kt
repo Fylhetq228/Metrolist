@@ -126,7 +126,7 @@ class PlayerConnection(
         playWhenReady = MutableStateFlow(initialState.second)
         isPlaying =
             combine(playbackState, playWhenReady) { state, ready ->
-                ready && state != STATE_ENDED
+                ready && state != STATE_ENDED && state != Player.STATE_IDLE
             }.stateIn(
                 scope,
                 SharingStarted.Lazily,
@@ -355,7 +355,12 @@ class PlayerConnection(
                     castHandler.play()
                 }
             } else {
-                player.togglePlayPause()
+                if (player.playerError != null && player.playbackState == Player.STATE_IDLE) {
+                    player.prepare()
+                    player.play()
+                } else {
+                    player.togglePlayPause()
+                }
             }
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in togglePlayPause")

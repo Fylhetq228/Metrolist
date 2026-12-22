@@ -40,20 +40,21 @@ enum class GerasThemePreset(val hue: Float, val saturation: Float) {
 private fun g(v: Int, a: Float = 1f) = Color(v, v, v, (a * 255).toInt())
 
 /**
- * Black-and-white scheme: content on true black, white for everything active, greys for
- * surfaces. Glass bars and covers carry the only colour on screen.
+ * Silver controls on cool graphite surfaces. Pure black remains available for OLED.
  */
-private fun monoScheme(dark: Boolean): ColorScheme =
+private fun monoScheme(dark: Boolean, amoled: Boolean): ColorScheme =
     if (dark) {
         darkColorScheme(
             primary = g(245), onPrimary = g(8), primaryContainer = g(44), onPrimaryContainer = g(245),
             inversePrimary = g(30), secondary = g(200), onSecondary = g(10), secondaryContainer = g(34),
             onSecondaryContainer = g(235), tertiary = g(220), onTertiary = g(10), tertiaryContainer = g(40),
-            onTertiaryContainer = g(235), background = Color.Black, onBackground = g(245), surface = Color.Black,
-            onSurface = g(245), surfaceVariant = g(30), onSurfaceVariant = g(150), surfaceTint = g(245),
+            onTertiaryContainer = g(235), background = if (amoled) Color.Black else Color(0xFF06080D),
+            onBackground = g(245), surface = if (amoled) Color.Black else Color(0xFF06080D),
+            onSurface = g(245), surfaceVariant = Color(0xFF20252F), onSurfaceVariant = Color(0xFFBEC8D8), surfaceTint = g(245),
             inverseSurface = g(240), inverseOnSurface = g(12), outline = g(90), outlineVariant = g(40),
             scrim = Color.Black, surfaceBright = g(38), surfaceDim = Color.Black, surfaceContainerLowest = g(6),
-            surfaceContainerLow = g(14), surfaceContainer = g(20), surfaceContainerHigh = g(28), surfaceContainerHighest = g(36),
+            surfaceContainerLow = Color(0xFF0E121A), surfaceContainer = Color(0xFF111621),
+            surfaceContainerHigh = Color(0xFF191F2B), surfaceContainerHighest = Color(0xFF2A303C),
             error = Color(0xFFFF6B6B), onError = g(10),
         )
     } else {
@@ -128,7 +129,7 @@ fun seedFromColor(color: Color): Pair<Float, Float> {
 }
 
 fun gerasColorScheme(hue: Float, sat: Float, dark: Boolean, amoled: Boolean, mono: Boolean = false): ColorScheme {
-    if (mono) return monoScheme(dark)
+    if (mono) return monoScheme(dark, amoled)
     val h = hue
     val s = sat
     val accentSat = (s + 0.25f).coerceIn(0.2f, 0.75f)
@@ -211,14 +212,14 @@ fun gerasTypography(textFamily: FontFamily = GerasFonts.manrope): Typography {
     val t = Typography()
     fun TextStyle.text(weight: FontWeight? = null) = copy(fontFamily = textFamily, fontWeight = weight ?: fontWeight)
     return Typography(
-        displayLarge = t.displayLarge.copy(fontFamily = GerasFonts.display, fontWeight = FontWeight.Black, letterSpacing = (-1).sp),
-        displayMedium = t.displayMedium.copy(fontFamily = GerasFonts.display, fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp),
-        displaySmall = t.displaySmall.copy(fontFamily = GerasFonts.display, fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp),
+        displayLarge = t.displayLarge.copy(fontFamily = textFamily, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp),
+        displayMedium = t.displayMedium.copy(fontFamily = textFamily, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+        displaySmall = t.displaySmall.copy(fontFamily = textFamily, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
         headlineLarge = t.headlineLarge.text(FontWeight.ExtraBold),
         headlineMedium = t.headlineMedium.text(FontWeight.ExtraBold),
-        headlineSmall = t.headlineSmall.text(FontWeight.Bold),
-        titleLarge = t.titleLarge.text(FontWeight.Bold),
-        titleMedium = t.titleMedium.text(FontWeight.SemiBold),
+        headlineSmall = t.headlineSmall.text(FontWeight.Bold).copy(letterSpacing = (-0.65).sp),
+        titleLarge = t.titleLarge.text(FontWeight.SemiBold).copy(letterSpacing = (-0.55).sp),
+        titleMedium = t.titleMedium.text(FontWeight.SemiBold).copy(letterSpacing = (-0.2).sp),
         titleSmall = t.titleSmall.text(FontWeight.SemiBold),
         bodyLarge = t.bodyLarge.text(FontWeight.Medium),
         bodyMedium = t.bodyMedium.text(FontWeight.Medium),

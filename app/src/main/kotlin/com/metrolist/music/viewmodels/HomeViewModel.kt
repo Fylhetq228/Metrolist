@@ -466,7 +466,9 @@ class HomeViewModel @Inject constructor(
             }
 
             launch(Dispatchers.IO) {
-                YouTube.home().onSuccess { page ->
+                val result = kotlinx.coroutines.withTimeoutOrNull(14_000L) { YouTube.home() }
+                    ?: return@launch
+                result.onSuccess { page ->
                     homePage.value = page.copy(
                         sections = page.sections.mapNotNull { section ->
                             val filtered = section.items

@@ -1,5 +1,6 @@
 package com.metrolist.music.geras.player
 
+import com.metrolist.music.geras.ui.gerasPanel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
@@ -214,15 +216,16 @@ private fun CoverImage(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(10)
     Box(
         modifier = modifier
             .fillMaxSize()
             .then(if (elevated) Modifier.shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
-            .clip(shape)
-            .background(colors.surface.compositeOver(colors.background)),
+            .gerasPanel(colors.surface.compositeOver(colors.background), shape),
     ) {
-        if (item?.thumbnailUrl != null) {
+        if (item != null && item.thumbnailUrl.isNullOrBlank()) {
+            RecordArtwork(item.title)
+        } else if (item?.thumbnailUrl != null) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(item.thumbnailUrl)
@@ -233,5 +236,27 @@ private fun CoverImage(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+}
+
+@Composable
+internal fun RecordArtwork(title: String) {
+    val hue = (title.hashCode().ushr(1) % 360).toFloat()
+    val light = Color.hsl(hue, 0.62f, 0.72f)
+    val deep = Color.hsl((hue + 48f) % 360f, 0.58f, 0.28f)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val radius = size.minDimension * 0.433f
+        val ink = Color(0xFF090A10)
+        drawRect(Brush.linearGradient(listOf(light, deep, ink)))
+        drawCircle(ink.copy(alpha = 0.42f), radius, center.copy(y = center.y + radius * 0.045f))
+        drawCircle(Brush.sweepGradient(listOf(ink, Color(0xFF343744), ink, ink, Color(0xFF414450), ink, ink)), radius)
+        val rings = if (radius > 120f) 34 else 6
+        repeat(rings) { i ->
+            drawCircle(Color.White.copy(alpha = if (i % 7 == 0) 0.15f else 0.065f),
+                radius * (0.41f + 0.56f * i / rings), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+        }
+        drawCircle(Brush.linearGradient(listOf(light, deep)), radius * 0.35f)
+        drawCircle(light, radius * 0.065f)
+        drawCircle(ink, radius * 0.04f)
     }
 }

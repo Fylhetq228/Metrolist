@@ -1,5 +1,6 @@
 package com.metrolist.music.geras.player
 
+import com.metrolist.music.geras.ui.gerasPanel
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -114,8 +115,7 @@ fun GerasPlayerMenu(
                     .gerasPop(liked)
                     .gerasBounce(0.85f)
                     .size(44.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(scheme.surfaceContainerHigh)
+                    .gerasPanel(scheme.surfaceContainerHigh, RoundedCornerShape(50))
                     .clickable { playerConnection.toggleLike() },
             ) {
                 Icon(

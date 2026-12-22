@@ -5,6 +5,7 @@
 
 package com.metrolist.music.ui.component
 
+import com.metrolist.music.geras.ui.gerasBounce
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -49,6 +50,7 @@ fun ResizableIconButton(
         contentDescription = null,
         colorFilter = ColorFilter.tint(color),
         modifier = modifier
+            .then(if (enabled) Modifier.gerasBounce(0.88f) else Modifier)
             .clickable(
                 indication = indication ?: ripple(bounded = false),
                 interactionSource = remember { MutableInteractionSource() },
@@ -73,6 +75,7 @@ fun IconButton(
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .then(if (enabled) Modifier.gerasBounce(0.88f) else Modifier)
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(CircleShape)
             .background(color = colors.containerColor)

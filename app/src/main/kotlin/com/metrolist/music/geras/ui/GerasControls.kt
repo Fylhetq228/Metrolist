@@ -16,7 +16,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -104,11 +107,12 @@ fun GerasSlider(
         val step = span / (steps + 1)
         return valueRange.start + ((c - valueRange.start) / step).roundToInt() * step
     }
+    val latestFinished by rememberUpdatedState(onValueChangeFinished)
     val latestValue by rememberUpdatedState(value)
     val latestChange by rememberUpdatedState(onValueChange)
     val shown = remember { Animatable(frac(value)) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(value) { if (!dragging) shown.animateTo(frac(value), spring(dampingRatio = 0.75f, stiffness = 420f)) }
+    LaunchedEffect(value, valueRange, dragging) { if (!dragging) shown.animateTo(frac(value), spring(dampingRatio = 0.75f, stiffness = 420f)) }
     var pressed by remember { mutableStateOf(false) }
     val lens by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 420f), label = "lens")
     var stretch by remember { mutableFloatStateOf(0f) }
@@ -133,48 +137,61 @@ fun GerasSlider(
                 }
                 .pointerInput(enabled, valueRange, steps) {
                     if (!enabled) return@pointerInput
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        pressed = true
-                        val startValue = latestValue
-                        val usable = size.width - 28.dp.toPx()
-                        var moved = 0f
-                        var lastSnap = snap(startValue)
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            moved += change.positionChange().x
-                            if (abs(moved) > viewConfiguration.touchSlop || dragging) {
-                                dragging = true
-                                change.consume()
-                                val raw = startValue + moved / usable * span
-                                val v = snap(raw)
-                                stretch = when {
-                                    raw > valueRange.endInclusive -> (raw - valueRange.endInclusive) / span * usable
-                                    raw < valueRange.start -> (raw - valueRange.start) / span * usable
-                                    else -> 0f
+                    try {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            pressed = true
+                            val startValue = latestValue
+                            val usable = (size.width - 28.dp.toPx()).coerceAtLeast(1f)
+                            var moved = 0f
+                            var cancelled = false
+                            var lastSnap = snap(startValue)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || change.isConsumed ||
+                                    (!dragging && abs(change.position.y - down.position.y) > viewConfiguration.touchSlop)
+                                ) {
+                                    cancelled = true
+                                    break
                                 }
-                                if (v != lastSnap) {
-                                    val hitEnd = v == valueRange.start || v == valueRange.endInclusive
-                                    val crossed = origin != null && (lastSnap - origin) * (v - origin) <= 0f
-                                    if (steps > 0 || hitEnd || crossed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    lastSnap = v
-                                    scope.launch { shown.snapTo(frac(v)) }
-                                    latestChange(v)
+                                if (!change.pressed) break
+                                moved += change.positionChange().x
+                                if (abs(moved) > viewConfiguration.touchSlop || dragging) {
+                                    dragging = true
+                                    change.consume()
+                                    val raw = startValue + moved / usable * span
+                                    val v = snap(raw)
+                                    stretch = when {
+                                        raw > valueRange.endInclusive -> (raw - valueRange.endInclusive) / span * usable
+                                        raw < valueRange.start -> (raw - valueRange.start) / span * usable
+                                        else -> 0f
+                                    }
+                                    if (v != lastSnap) {
+                                        val hitEnd = v == valueRange.start || v == valueRange.endInclusive
+                                        val crossed = origin != null && (lastSnap - origin) * (v - origin) <= 0f
+                                        if (steps > 0 || hitEnd || crossed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        lastSnap = v
+                                        scope.launch { shown.snapTo(frac(v)) }
+                                        latestChange(v)
+                                    }
                                 }
                             }
+                            if (!dragging && !cancelled) {
+                                val v = snap(valueRange.start + ((down.position.x - 14.dp.toPx()) / usable) * span)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                latestChange(v)
+                            }
+                            val changed = dragging || !cancelled
+                            dragging = false
+                            pressed = false
+                            stretch = 0f
+                            if (changed) latestFinished()
                         }
-                        if (!dragging) {
-                            val usable2 = size.width - 28.dp.toPx()
-                            val v = snap(valueRange.start + ((down.position.x - 14.dp.toPx()) / usable2) * span)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            latestChange(v)
-                        }
+                    } finally {
                         dragging = false
                         pressed = false
                         stretch = 0f
-                        onValueChangeFinished()
                     }
                 },
         ) {
@@ -234,32 +251,38 @@ fun GerasSwitch(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    accent: Color,
-    track: Color,
+    accent: Color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+    track: Color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = .15f),
     thumb: Color = Color.White,
 ) {
     val haptic = LocalHapticFeedback.current
     val pos by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = 420f), label = "switchPos")
-    var pressed by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val handle by animateColorAsState(
+        if (checked && abs(thumb.luminance() - accent.luminance()) < 0.28f) {
+            if (accent.luminance() > 0.45f) Color(0xFF101218) else Color.White
+        } else thumb,
+        label = "switchHandle",
+    )
     val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "switchPress")
     val trackColor by animateColorAsState(if (checked) accent else track, tween(220), label = "switchTrack")
     Canvas(
         modifier
             .size(width = 54.dp, height = 32.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .pointerInput(enabled, checked) {
-                if (!enabled || onCheckedChange == null) return@pointerInput
-                awaitEachGesture {
-                    awaitFirstDown()
-                    pressed = true
-                    val up = waitForUpOrCancellationCompat()
-                    pressed = false
-                    if (up) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onCheckedChange(!checked)
-                    }
-                }
-            },
+            .then(
+                if (onCheckedChange == null) Modifier else Modifier.toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Switch,
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(it)
+                },
+            ),
     ) {
         val r = size.height / 2f
         drawRoundRect(trackColor, cornerRadius = CornerRadius(r, r))
@@ -270,12 +293,9 @@ fun GerasSwitch(
         val w = d + d * 0.35f * travel.coerceIn(0f, 1f) + d * 0.28f * press
         val x = pad + (size.width - pad * 2 - w) * pos.coerceIn(0f, 1f)
         drawRoundRect(Color.Black.copy(alpha = 0.18f), topLeft = Offset(x, pad + 1.5.dp.toPx()), size = Size(w, d), cornerRadius = CornerRadius(d / 2, d / 2))
-        drawRoundRect(thumb, topLeft = Offset(x, pad), size = Size(w, d), cornerRadius = CornerRadius(d / 2, d / 2))
+        drawRoundRect(handle, topLeft = Offset(x, pad), size = Size(w, d), cornerRadius = CornerRadius(d / 2, d / 2))
     }
 }
-
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.waitForUpOrCancellationCompat(): Boolean =
-    waitForUpOrCancellation() != null
 
 /** Round checkbox: fills with a spring and draws its tick stroke by stroke. */
 @Composable

@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
+import com.metrolist.music.geras.ui.GlassCard as Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -35,15 +35,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.metrolist.music.geras.ui.GlassOutlinedButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.metrolist.music.geras.ui.GerasSwitch as Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.metrolist.music.geras.ui.GlassTextButton as TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -501,15 +500,6 @@ fun DiscordSettings(
                                 checked = discordRPC,
                                 onCheckedChange = onDiscordRPCChange,
                                 enabled = isLoggedIn,
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (discordRPC) R.drawable.check else R.drawable.close
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    )
-                                }
                             )
                         },
                         enabled = isLoggedIn,
@@ -526,15 +516,6 @@ fun DiscordSettings(
                                     onPrefChanged()
                                 },
                                 enabled = isLoggedIn,
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (advancedMode) R.drawable.check else R.drawable.close
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    )
-                                },
                             )
                         },
                         enabled = isLoggedIn,
@@ -599,15 +580,6 @@ fun DiscordSettings(
                                                 onBtn1EnabledChange(it)
                                                 onPrefChanged()
                                             },
-                                            thumbContent = {
-                                                Icon(
-                                                    painter = painterResource(
-                                                        id = if (btn1Enabled) R.drawable.check else R.drawable.close
-                                                    ),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                                                )
-                                            },
                                         )
                                     },
                                     onClick = {
@@ -641,15 +613,6 @@ fun DiscordSettings(
                                             onCheckedChange = {
                                                 onBtn2EnabledChange(it)
                                                 onPrefChanged()
-                                            },
-                                            thumbContent = {
-                                                Icon(
-                                                    painter = painterResource(
-                                                        id = if (btn2Enabled) R.drawable.check else R.drawable.close
-                                                    ),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                                                )
                                             },
                                         )
                                     },

@@ -3486,10 +3486,7 @@ class MusicService :
 
     private fun giveUpAfterFailure() {
         val autoSkipOnError = dataStore.get(AutoSkipNextOnErrorKey, false)
-        val autoplay = dataStore.get(AutoplayKey, true)
-        val canAdvance = player.hasNextMediaItem()
-
-        if (autoSkipOnError || (autoplay && canAdvance)) {
+        if (autoSkipOnError && player.hasNextMediaItem() && player.playWhenReady) {
             Timber.tag(TAG).d("All recovery attempts exhausted, auto-skipping to next track")
             skipOnError()
         } else {
@@ -3531,9 +3528,10 @@ class MusicService :
                     .setUpstreamDataSourceFactory(
                         DefaultDataSource.Factory(
                             this,
-                            OkHttpDataSource.Factory(
+                            SabrDataSource.Factory(OkHttpDataSource.Factory(
                                 OkHttpClient
                                     .Builder()
+                                    .apply { if (YouTube.proxy == null) com.metrolist.innertube.GerasTransport.configure(this) }
                                     .proxy(YouTube.proxy)
                                     .proxyAuthenticator { _, response ->
                                         YouTube.proxyAuth?.let { auth ->
@@ -3543,7 +3541,7 @@ class MusicService :
                                                 .build()
                                         } ?: response.request
                                     }.build(),
-                            ),
+                            )),
                         ),
                     ),
             ).setCacheWriteDataSinkFactory(null)
@@ -3887,6 +3885,7 @@ class MusicService :
                     val song = database.songEntity(mediaId)
                     InnerTubeXPlayer.playerResponseForPlayback(
                         mediaId,
+                        allowSabr = true,
                         audioQuality = audioQuality,
                         connectivityManager = connectivityManager,
                         contentHints = ContentHints(
@@ -3978,7 +3977,7 @@ class MusicService :
                     Timber.tag(TAG).d("Cleared bypass cache flag for $mediaId after fresh fetch")
                 }
 
-                val streamUrl = nonNullPlayback.streamUrl
+                val streamUrl = if (nonNullPlayback.sabr != null) "sabr://audio/$mediaId" else nonNullPlayback.streamUrl
                 currentStreamClient.value = nonNullPlayback.streamClient
 
                 songUrlCache.put(
@@ -3991,11 +3990,13 @@ class MusicService :
                     rangeChunkSizeBytes = nonNullPlayback.rangeChunkSizeBytes,
                     useRangeChunks = nonNullPlayback.useRangeChunks,
                     expectedGeneration = cacheGeneration,
+                    sabr = nonNullPlayback.sabr,
                 )
 
                 return@Factory dataSpec.withResolvedStream(
                     CachedStreamUrl(
                         url = streamUrl,
+                        sabr = nonNullPlayback.sabr,
                         requestHeaders = nonNullPlayback.streamHeaders,
                         clientName = nonNullPlayback.streamClient,
                         requireBoundedRange = nonNullPlayback.requireBoundedRange,
@@ -4019,6 +4020,7 @@ class MusicService :
                     arrayOf(MatroskaExtractor(), FragmentedMp4Extractor(), Mp4Extractor())
                 },
             ),
+            applicationContext,
         )
 
     private fun createRenderersFactory(
@@ -4799,6 +4801,7 @@ class MusicService :
      */
     suspend fun getStreamUrl(mediaId: String): String? =
         withContext(Dispatchers.IO) {
+            if (mediaId.startsWith("device:")) return@withContext null
             try {
                 val song = database.songEntity(mediaId)
                 val playbackData =

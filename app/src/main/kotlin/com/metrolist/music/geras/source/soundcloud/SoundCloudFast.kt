@@ -37,7 +37,7 @@ object SoundCloudFast {
     class Other(val isUser: Boolean, val url: String, val title: String, val subtitle: String, val image: String?)
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        OkHttpClient.Builder().apply { com.metrolist.innertube.GerasTransport.configure(this) }
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .build()

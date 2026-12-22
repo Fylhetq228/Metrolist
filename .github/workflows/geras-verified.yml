@@ -1,0 +1,61 @@
+name: Geras verified update
+on:
+  push:
+    branches: [codex/geras-verified-apk]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    if: github.repository == 'Fylhetq228/Metrolist'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build universal GMS APK
+        env:
+          METROLIST_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.3.13750724"
+          ./gradlew --console=plain --max-workers=2 :app:assembleGmsRelease
+      - name: Sign APK
+        env:
+          GERAS_KEYSTORE: ${{ secrets.GERAS_KEYSTORE }}
+          GERAS_KEYSTORE_PASSWORD: ${{ secrets.GERAS_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/geras-XXXXXX.p12")
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$GERAS_KEYSTORE" | base64 --decode > "$key"
+          unset GERAS_KEYSTORE
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign \
+            --ks "$key" --ks-type PKCS12 --ks-key-alias geras \
+            --ks-pass env:GERAS_KEYSTORE_PASSWORD --key-pass env:GERAS_KEYSTORE_PASSWORD \
+            --out Geras.apk app/build/outputs/apk/gms/release/*-unsigned.apk
+      - name: Verify installed app identity and version
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          cert=$("$bt/apksigner" verify --print-certs Geras.apk | awk '/certificate SHA-256 digest:/ {print $NF}')
+          test "$cert" = 'ded42aeb1fd7c0ce54bbcefb59d35e482ba39242c2f0f8fae06e5285a9970a9a'
+          badging=$("$bt/aapt" dump badging Geras.apk)
+          grep -q "^package: name='com.geras.player' versionCode='153' " <<< "$badging"
+          sha256sum Geras.apk > Geras.apk.sha256
+          echo "Verified com.geras.player (153), certificate SHA-256 $cert" >> "$GITHUB_STEP_SUMMARY"
+          cat Geras.apk.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Geras-verified
+          path: |
+            Geras.apk
+            Geras.apk.sha256
+          if-no-files-found: error
+          retention-days: 7

@@ -6,7 +6,6 @@
 package com.metrolist.music.ui.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -106,7 +105,7 @@ fun AnimatedBottomSheet(
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
         shape = shape,
-        containerColor = containerColor,
+        containerColor = containerColor.copy(alpha = containerColor.alpha * .96f),
         contentColor = contentColor,
         tonalElevation = tonalElevation,
         scrimColor = scrimColor,
@@ -134,8 +133,7 @@ fun BottomSheetMenu(
             state.isVisible = false
         },
         sheetState = sheetState,
-        // Geras 2.0: an iOS 26 sheet - rounder, with a lit glass rim along the top edge.
-        shape = RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         containerColor = background,
         contentColor = MaterialTheme.colorScheme.onSurface,
         dragHandle = {
@@ -147,17 +145,7 @@ fun BottomSheetMenu(
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f))
             )
         },
-        modifier = modifier
-            .fillMaxHeight()
-            .border(
-                1.dp,
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.22f),
-                    0.06f to Color.White.copy(alpha = 0.04f),
-                    1f to Color.Transparent,
-                ),
-                RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
-            )
+        modifier = modifier.fillMaxHeight(),
     ) {
         Column(
             modifier = Modifier

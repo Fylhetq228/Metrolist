@@ -8,6 +8,7 @@ package com.metrolist.music.playback
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSpec
+import com.metrolist.innertubex.sabr.SabrBootstrap
 
 internal data class CachedStreamUrl(
     val url: String,
@@ -16,12 +17,14 @@ internal data class CachedStreamUrl(
     val requireBoundedRange: Boolean = false,
     val rangeChunkSizeBytes: Long = 0L,
     val useRangeChunks: Boolean = false,
+    val sabr: SabrBootstrap? = null,
 )
 
 internal fun DataSpec.withResolvedStream(stream: CachedStreamUrl): DataSpec {
     val resolved =
         withUri(stream.url.toUri())
             .withRequestHeaders(httpRequestHeaders + stream.requestHeaders)
+    if (stream.sabr != null) return resolved.buildUpon().setCustomData(stream.sabr).build()
     if ((!stream.requireBoundedRange && !stream.useRangeChunks) || stream.rangeChunkSizeBytes <= 0L) {
         return resolved
     }
@@ -82,6 +85,7 @@ internal class StreamUrlCache(
         rangeChunkSizeBytes: Long = 0L,
         useRangeChunks: Boolean = false,
         expectedGeneration: Long = generation(mediaId),
+        sabr: SabrBootstrap? = null,
     ): Boolean {
         val now = currentTimeMillis()
         val ttlMillis = expiresInSeconds.coerceAtLeast(0).toLong() * 1_000L
@@ -101,6 +105,7 @@ internal class StreamUrlCache(
                             requireBoundedRange = requireBoundedRange,
                             rangeChunkSizeBytes = rangeChunkSizeBytes,
                             useRangeChunks = useRangeChunks,
+                            sabr = sabr,
                         ),
                     expiresAtMillis = expiresAtMillis,
                 )

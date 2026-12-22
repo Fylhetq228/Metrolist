@@ -45,10 +45,10 @@ import com.metrolist.music.utils.reportException
 import com.metrolist.music.utils.ArtistNameAliases
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import timber.log.Timber
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import javax.inject.Inject
@@ -78,48 +78,59 @@ data class ConvertedSongLog(
 class BackupRestoreViewModel @Inject constructor(
     val database: MusicDatabase,
 ) : ViewModel() {
+    var backingUp by androidx.compose.runtime.mutableStateOf(false)
+        private set
+
     fun backup(context: Context, uri: Uri) {
-        runCatching {
-            context.applicationContext.contentResolver.openOutputStream(uri)?.use {
-                it.buffered().zipOutputStream().use { outputStream ->
-                    (context.filesDir / "datastore" / SETTINGS_FILENAME).inputStream().buffered()
-                        .use { inputStream ->
-                            outputStream.putNextEntry(ZipEntry(SETTINGS_FILENAME))
-                            inputStream.copyTo(outputStream)
-                        }
-                    outputStream.putNextEntry(ZipEntry(ArtistNameAliases.BACKUP_FILENAME))
-                    outputStream.write(ArtistNameAliases.serialize().encodeToByteArray())
-                    runBlocking(Dispatchers.IO) {
-                        database.checkpoint()
-                    }
-                    val dbPath = database.openHelper.writableDatabase.path
-                    if (dbPath != null) {
-                        FileInputStream(dbPath).use { inputStream ->
-                            outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
-                            inputStream.copyTo(outputStream)
-                        }
-                        val walFile = File("$dbPath-wal")
-                        if (walFile.exists()) {
-                            FileInputStream(walFile).use { inputStream ->
-                                outputStream.putNextEntry(ZipEntry("${InternalDatabase.DB_NAME}-wal"))
-                                inputStream.copyTo(outputStream)
-                            }
-                        }
-                        val shmFile = File("$dbPath-shm")
-                        if (shmFile.exists()) {
-                            FileInputStream(shmFile).use { inputStream ->
-                                outputStream.putNextEntry(ZipEntry("${InternalDatabase.DB_NAME}-shm"))
-                                inputStream.copyTo(outputStream)
-                            }
-                        }
-                    }
-                }
+        if (backingUp) return
+        val app = context.applicationContext
+        backingUp = true
+        viewModelScope.launch {
+            try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) { writeBackup(app, uri) }
+                Toast.makeText(app, R.string.backup_create_success, Toast.LENGTH_SHORT).show()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                reportException(error)
+                Toast.makeText(app, R.string.backup_create_failed, Toast.LENGTH_LONG).show()
+            } finally {
+                backingUp = false
             }
-        }.onSuccess {
-            Toast.makeText(context, R.string.backup_create_success, Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            reportException(it)
-            Toast.makeText(context, R.string.backup_create_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun writeBackup(context: Context, uri: Uri) {
+        val db = database.openHelper.writableDatabase
+        val source = File(checkNotNull(db.path))
+        val snapshot = File.createTempFile("geras-backup", ".db", context.cacheDir)
+        try {
+            // Restore reads only the main database. Never report success with pending WAL pages.
+            db.query("PRAGMA wal_checkpoint(FULL)").use { cursor ->
+                check(cursor.moveToFirst() && cursor.getInt(0) == 0 && cursor.getLong(1) == cursor.getLong(2))
+            }
+            db.beginTransactionNonExclusive()
+            try {
+                source.copyTo(snapshot, overwrite = true)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            check(snapshot.length() > 0)
+            val output = checkNotNull(context.contentResolver.openOutputStream(uri))
+            output.buffered().zipOutputStream().use { archive ->
+                val settings = context.filesDir / "datastore" / SETTINGS_FILENAME
+                if (settings.exists()) {
+                    archive.putNextEntry(ZipEntry(SETTINGS_FILENAME))
+                    settings.inputStream().buffered().use { it.copyTo(archive) }
+                }
+                archive.putNextEntry(ZipEntry(ArtistNameAliases.BACKUP_FILENAME))
+                archive.write(ArtistNameAliases.serialize().encodeToByteArray())
+                archive.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
+                snapshot.inputStream().buffered().use { it.copyTo(archive) }
+            }
+        } finally {
+            snapshot.delete()
         }
     }
 

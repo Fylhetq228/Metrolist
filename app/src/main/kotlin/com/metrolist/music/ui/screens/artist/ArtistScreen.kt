@@ -5,6 +5,8 @@
 
 package com.metrolist.music.ui.screens.artist
 
+import com.metrolist.music.geras.ui.gerasFloatingAction
+import com.metrolist.music.geras.ui.gerasPanel
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -40,10 +42,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.metrolist.music.geras.ui.GlassIconButton as IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.metrolist.music.geras.ui.GlassOutlinedButton as OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -104,7 +106,6 @@ import com.metrolist.music.playback.queues.YouTubeQueue
 import com.metrolist.music.ui.component.AlbumGridItem
 import com.metrolist.music.ui.component.ExpandableText
 import com.metrolist.music.ui.component.HideOnScrollFAB
-import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.LinkSegment
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.NavigationTitle
@@ -381,7 +382,9 @@ fun ArtistScreen(
                                                     },
                                             ),
                                         shape = RoundedCornerShape(50),
-                                        modifier = Modifier.height(40.dp),
+                                        border = null,
+                                        modifier = Modifier.height(40.dp)
+                                            .gerasPanel(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(50)),
                                     ) {
                                         Text(
                                             text = stringResource(if (isChannelSubscribed) R.string.subscribed else R.string.subscribe),
@@ -404,7 +407,9 @@ fun ArtistScreen(
                                                         playerConnection.playQueue(YouTubeQueue(radioEndpoint))
                                                     },
                                                     shape = RoundedCornerShape(50),
-                                                    modifier = Modifier.height(40.dp),
+                                                    border = null,
+                                                    modifier = Modifier.height(40.dp)
+                                                        .gerasPanel(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(50)),
                                                 ) {
                                                     Icon(
                                                         painter = painterResource(R.drawable.radio),
@@ -980,11 +985,11 @@ fun ArtistScreen(
 
                 if (showLocalFab) {
                     androidx.compose.material3.SmallFloatingActionButton(
-                        modifier = Modifier.padding(16.dp).offset(x = (-4).dp), // Align center with standard FAB (56dp vs 48dp)
+                        modifier = Modifier.padding(16.dp).offset(x = (-4).dp).gerasFloatingAction(), // Align center with standard FAB (56dp vs 48dp)
                         onClick = onPlayAllClick,
                         shape = androidx.compose.foundation.shape.CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.play),
@@ -993,11 +998,11 @@ fun ArtistScreen(
                     }
                 } else {
                     androidx.compose.material3.FloatingActionButton(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(16.dp).gerasFloatingAction(),
                         onClick = onPlayAllClick,
                         shape = androidx.compose.foundation.shape.CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.play),

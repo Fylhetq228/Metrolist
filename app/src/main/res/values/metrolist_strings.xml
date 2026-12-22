@@ -994,4 +994,6 @@
     <string name="stream_source_web_creator_desc">Creator web client.</string>
     <string name="top_result">Top result</string>
     <string name="other">Other</string>
+    <string name="geras_sni_case">SNI · Aa → AA</string>
+    <string name="geras_wrapped_brand" translatable="false">Geras Wrapped</string>
 </resources>

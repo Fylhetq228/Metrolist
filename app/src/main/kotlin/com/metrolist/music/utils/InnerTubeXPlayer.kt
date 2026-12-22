@@ -25,6 +25,7 @@ import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
 import com.metrolist.music.constants.AudioQuality
 import com.metrolist.music.utils.potoken.PoTokenGenerator
+import com.metrolist.innertubex.sabr.SabrBootstrap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,6 +54,7 @@ object InnerTubeXPlayer {
 
     suspend fun prewarm() = bundle().extractor.prewarm()
 
+    @OptIn(com.metrolist.innertubex.sabr.ExperimentalSabrApi::class)
     suspend fun playerResponseForPlayback(
         videoId: String,
         playlistId: String? = null,
@@ -60,17 +62,19 @@ object InnerTubeXPlayer {
         connectivityManager: ConnectivityManager,
         contentHints: ContentHints = ContentHints(),
         allowBoundedRange: Boolean = true,
+        allowSabr: Boolean = false,
     ): Result<PlaybackData> =
         try {
             val hints =
                 contentHints.copy(
+                    sabrFirst = allowSabr,
                     isUploaded =
                         contentHints.isUploaded == true ||
                             playlistId == "MLPT" ||
                             playlistId?.contains("MLPT") == true,
                 ).withStreamCapabilities(
                     allowHls = false,
-                    allowSabr = false,
+                    allowSabr = allowSabr,
                     allowBoundedRange = allowBoundedRange,
                 )
             val excludedClients = failedStreamClients(videoId)
@@ -87,7 +91,7 @@ object InnerTubeXPlayer {
                         )
                     },
                 ) { "InnerTubeX returned no playable stream" }
-            check(stream.sabrBootstrap == null) { "SABR is not supported by this playback engine" }
+            check(allowSabr || stream.sabrBootstrap == null)
             Result.success(stream.toPlaybackData())
         } catch (error: CancellationException) {
             throw error
@@ -282,6 +286,7 @@ object InnerTubeXPlayer {
         val requireBoundedRange: Boolean,
         val rangeChunkSizeBytes: Long,
         val useRangeChunks: Boolean,
+        val sabr: SabrBootstrap? = null,
     )
 
     private data class ExtractionBundle(
@@ -423,6 +428,7 @@ object InnerTubeXPlayer {
             requireBoundedRange = this.requireBoundedRange,
             rangeChunkSizeBytes = this.rangeChunkSizeBytes,
             useRangeChunks = this.useRangeChunks,
+            sabr = sabrBootstrap,
         )
     }
 }

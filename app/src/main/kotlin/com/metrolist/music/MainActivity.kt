@@ -5,6 +5,8 @@
 
 package com.metrolist.music
 
+import com.metrolist.music.geras.ui.GerasIsland
+import com.metrolist.music.geras.ui.gerasCanvas
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ForegroundServiceStartNotAllowedException
@@ -600,7 +602,7 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
+        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.ON)
         val isSystemInDarkTheme = isSystemInDarkTheme()
         val useDarkTheme =
             remember(darkTheme, isSystemInDarkTheme) {
@@ -1312,7 +1314,7 @@ class MainActivity : FragmentActivity() {
                                 .fillMaxSize()
                                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
                     ) {
-                        Row(Modifier.fillMaxSize().gerasGlassSource()) {
+                        Row(Modifier.fillMaxSize().gerasGlassSource().gerasCanvas()) {
                             val onRailItemClick: (Screens, Boolean) -> Unit =
                                 remember(navController, coroutineScope, topAppBarScrollBehavior, playerBottomSheetState) {
                                     { screen: Screens, isSelected: Boolean ->
@@ -1411,6 +1413,8 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
+                    com.metrolist.music.geras.ui.SmartOffline()
+                    GerasIsland { playerBottomSheetState.expandSoft() }
                     BottomSheetMenu(
                         state = LocalMenuState.current,
                         modifier = Modifier.align(Alignment.BottomCenter),

@@ -5,6 +5,8 @@
 
 package com.metrolist.music.ui.screens
 
+import com.metrolist.music.geras.ui.GerasNetworkNotice
+import com.metrolist.music.geras.ui.gerasPanel
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -43,14 +45,14 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import com.metrolist.music.geras.ui.GlassButton as Button
+import com.metrolist.music.geras.ui.GlassCard as Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.metrolist.music.geras.ui.GlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -232,10 +234,12 @@ fun CommunityPlaylistCard(
         modifier =
             modifier
                 .width(320.dp)
-                .height(420.dp),
+                .height(420.dp)
+                .gerasPanel(containerColor, RoundedCornerShape(28.dp)),
         colors =
             CardDefaults.cardColors(
-                containerColor = containerColor,
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ),
         shape = RoundedCornerShape(28.dp),
         onClick = onClick,
@@ -522,7 +526,7 @@ fun DailyDiscoverCard(
         modifier =
             modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(28.dp))
+                .gerasPanel(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(28.dp))
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
@@ -1186,12 +1190,92 @@ fun HomeScreen(
                     )
                 }
 
+            val shuffleHome: () -> Unit = {
+                if (!isListenTogetherGuest) {
+                    val playableLocal = allLocalItems.filter { it is Song || it is Album }
+                    val playableOnline = allYtItems.filter {
+                        when (it) {
+                            is ArtistItem -> it.radioEndpoint != null
+                            is PlaylistItem -> it.playEndpoint != null
+                            is PodcastItem -> it.playEndpoint != null
+                            else -> true
+                        }
+                    }
+                    val local =
+                        when {
+                            playableLocal.isNotEmpty() && playableOnline.isNotEmpty() -> Random.nextFloat() < 0.5
+                            playableLocal.isNotEmpty() -> true
+                            else -> false
+                        }
+                    scope.launch(Dispatchers.Main) {
+                        if (local) {
+                            when (val luckyItem = playableLocal.randomOrNull() ?: return@launch) {
+                                is Song -> {
+                                    playerConnection.playQueue(YouTubeQueue.radio(luckyItem.toMediaMetadata()))
+                                }
+
+                                is Album -> {
+                                    val albumWithSongs =
+                                        withContext(Dispatchers.IO) {
+                                            database.albumWithSongs(luckyItem.id).first()
+                                        }
+                                    albumWithSongs?.let {
+                                        playerConnection.playQueue(LocalAlbumRadio(it))
+                                    }
+                                }
+
+                                is Artist -> {}
+
+                                is Playlist -> {}
+                            }
+                        } else {
+                            when (val luckyItem = playableOnline.randomOrNull() ?: return@launch) {
+                                is SongItem -> {
+                                    playerConnection.playQueue(YouTubeQueue.radio(luckyItem.toMediaMetadata()))
+                                }
+
+                                is AlbumItem -> {
+                                    playerConnection.playQueue(YouTubeAlbumRadio(luckyItem.playlistId))
+                                }
+
+                                is ArtistItem -> {
+                                    luckyItem.radioEndpoint?.let {
+                                        playerConnection.playQueue(YouTubeQueue(it))
+                                    }
+                                }
+
+                                is PlaylistItem -> {
+                                    luckyItem.playEndpoint?.let {
+                                        playerConnection.playQueue(YouTubeQueue(it))
+                                    }
+                                }
+
+                                is PodcastItem -> {
+                                    luckyItem.playEndpoint?.let {
+                                        playerConnection.playQueue(YouTubeQueue(it))
+                                    }
+                                }
+
+                                is EpisodeItem -> {
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = luckyItem.title,
+                                            items = listOf(luckyItem.toMediaMetadata().toMediaItem()),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             LazyColumn(
                 state = lazylistState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             ) {
                 if (gerasHome) {
-                    item(key = "geras_wave") { com.metrolist.music.geras.home.GerasHomeHeader(viewModel) }
+                    item(key = "geras_wave") { com.metrolist.music.geras.home.GerasHomeHeader(viewModel, shuffleHome.takeIf { !isListenTogetherGuest && (allLocalItems.isNotEmpty() || allYtItems.isNotEmpty()) }) }
                 }
                 item {
                     ChipsRow(
@@ -1203,6 +1287,11 @@ fun HomeScreen(
                     )
                 }
 
+                if (gerasHome && !isLoading && homePage == null) {
+                    item(key = "geras_retry") {
+                        GerasNetworkNotice(viewModel::refresh)
+                    }
+                }
                 if (isLoading && homePage?.chips.isNullOrEmpty()) {
                     item(key = "chips_shimmer") {
                         ShimmerHost(showGradient = false) {
@@ -2534,80 +2623,11 @@ fun HomeScreen(
                 }
             }
 
-            HideOnScrollFAB(
+            if (!gerasHome) HideOnScrollFAB(
                 visible = allLocalItems.isNotEmpty() || allYtItems.isNotEmpty(),
                 lazyListState = lazylistState,
                 icon = R.drawable.shuffle,
-                onClick = {
-                    if (!isListenTogetherGuest) {
-                        val local =
-                            when {
-                                allLocalItems.isNotEmpty() && allYtItems.isNotEmpty() -> Random.nextFloat() < 0.5
-                                allLocalItems.isNotEmpty() -> true
-                                else -> false
-                            }
-                        scope.launch(Dispatchers.Main) {
-                            if (local) {
-                                when (val luckyItem = allLocalItems.random()) {
-                                    is Song -> {
-                                        playerConnection.playQueue(YouTubeQueue.radio(luckyItem.toMediaMetadata()))
-                                    }
-
-                                    is Album -> {
-                                        val albumWithSongs =
-                                            withContext(Dispatchers.IO) {
-                                                database.albumWithSongs(luckyItem.id).first()
-                                            }
-                                        albumWithSongs?.let {
-                                            playerConnection.playQueue(LocalAlbumRadio(it))
-                                        }
-                                    }
-
-                                    is Artist -> {}
-
-                                    is Playlist -> {}
-                                }
-                            } else {
-                                when (val luckyItem = allYtItems.random()) {
-                                    is SongItem -> {
-                                        playerConnection.playQueue(YouTubeQueue.radio(luckyItem.toMediaMetadata()))
-                                    }
-
-                                    is AlbumItem -> {
-                                        playerConnection.playQueue(YouTubeAlbumRadio(luckyItem.playlistId))
-                                    }
-
-                                    is ArtistItem -> {
-                                        luckyItem.radioEndpoint?.let {
-                                            playerConnection.playQueue(YouTubeQueue(it))
-                                        }
-                                    }
-
-                                    is PlaylistItem -> {
-                                        luckyItem.playEndpoint?.let {
-                                            playerConnection.playQueue(YouTubeQueue(it))
-                                        }
-                                    }
-
-                                    is PodcastItem -> {
-                                        luckyItem.playEndpoint?.let {
-                                            playerConnection.playQueue(YouTubeQueue(it))
-                                        }
-                                    }
-
-                                    is EpisodeItem -> {
-                                        playerConnection.playQueue(
-                                            ListQueue(
-                                                title = luckyItem.title,
-                                                items = listOf(luckyItem.toMediaMetadata().toMediaItem()),
-                                            ),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
+                onClick = shuffleHome,
                 onRecognitionClick = {
                     navController.navigate("recognition")
                 },

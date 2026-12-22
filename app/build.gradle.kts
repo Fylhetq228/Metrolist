@@ -35,6 +35,7 @@ plugins {
 android {
     namespace = "com.metrolist.music"
     compileSdk = 37
+    ndkVersion = "27.3.13750724"
 
     defaultConfig {
         applicationId = applicationIdOverride ?: baseApplicationId
@@ -187,7 +188,8 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            // Android can run the packaged ByeDPI executable only from nativeLibraryDir.
+            useLegacyPackaging = true
             keepDebugSymbols +=
                 listOf(
                     "**/libandroidx.graphics.path.so",
@@ -249,6 +251,39 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 configurations.configureEach {
     exclude(group = "org.json", module = "json")
 }
+
+// hufrea/byedpi 17.3, revision 97bdf6b4735ae0d004bed76aee4af0372cd55ab7 (MIT).
+val byeDpiSource = file("src/main/cpp/byedpi")
+val byeDpiOutput = layout.buildDirectory.dir("generated/byeDpi/jniLibs")
+val ndkHost = when {
+    System.getProperty("os.name").startsWith("Windows") -> "windows-x86_64"
+    System.getProperty("os.name").startsWith("Mac") -> "darwin-x86_64"
+    else -> "linux-x86_64"
+}
+val ndkClang = androidComponents.sdkComponents.ndkDirectory.map {
+    it.file("toolchains/llvm/prebuilt/$ndkHost/bin/clang" + if (ndkHost.startsWith("windows")) ".exe" else "")
+}
+val byeDpiTasks = mapOf(
+    "arm64-v8a" to "aarch64",
+    "armeabi-v7a" to "armv7a",
+    "x86" to "i686",
+    "x86_64" to "x86_64",
+).map { (abi, arch) ->
+    tasks.register<Exec>("compileByeDpi_$arch") {
+        val output = byeDpiOutput.get().file("$abi/libgeras_byedpi.so").asFile
+        val target = if (arch == "armv7a") "armv7a-linux-androideabi26" else "$arch-linux-android26"
+        inputs.dir(byeDpiSource)
+        inputs.file(ndkClang)
+        outputs.file(output)
+        workingDir(byeDpiSource)
+        executable(ndkClang.get().asFile)
+        args("--target=$target", "-std=c99", "-O2", "-D_DEFAULT_SOURCE", "-I.", "-fPIE", "-pie",
+            "-Wl,-z,max-page-size=16384", "-Wl,-z,relro,-z,now", "-Wno-unknown-attributes",
+            "packets.c", "main.c", "conev.c", "proxy.c", "desync.c", "mpool.c", "extend.c", "-o", output)
+    }
+}
+android.sourceSets.getByName("main").jniLibs.srcDir(byeDpiOutput.get().asFile)
+tasks.named("preBuild").configure { dependsOn(byeDpiTasks) }
 
 dependencies {
     implementation(libs.guava)

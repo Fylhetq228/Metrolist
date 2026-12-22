@@ -12,15 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.metrolist.music.geras.ui.GerasSwitch as Switch
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.metrolist.music.geras.ui.GlassTextButton as TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -40,8 +39,8 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Button
+import com.metrolist.music.geras.ui.GlassFilledTonalButton as FilledTonalButton
+import com.metrolist.music.geras.ui.GlassButton as Button
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -350,15 +349,6 @@ fun SleepTimerDialog(
                             Switch(
                                 checked = weekdaysEnabled,
                                 onCheckedChange = { weekdaysEnabled = it },
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (weekdaysEnabled) R.drawable.check else R.drawable.close,
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    )
-                                },
                                 modifier = Modifier.scale(0.85f),
                             )
                         }
@@ -402,15 +392,6 @@ fun SleepTimerDialog(
                             Switch(
                                 checked = weekendsEnabled,
                                 onCheckedChange = { weekendsEnabled = it },
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (weekendsEnabled) R.drawable.check else R.drawable.close,
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    )
-                                },
                                 modifier = Modifier.scale(0.85f),
                             )
                         }
@@ -498,15 +479,6 @@ fun SleepTimerDialog(
                                             selectedDays =
                                                 if (index in selectedDays) selectedDays - index else selectedDays + index
                                         },
-                                        thumbContent = {
-                                            Icon(
-                                                painter = painterResource(
-                                                    if (isDaySelected) R.drawable.check else R.drawable.close,
-                                                ),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize),
-                                            )
-                                        },
                                         modifier = Modifier.scale(0.85f),
                                     )
                                 }
@@ -550,12 +522,10 @@ fun SleepTimerDialog(
             ) {
                 TextButton(
                     onClick = onDismiss,
-                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(android.R.string.cancel))
                 }
                 androidx.compose.material3.Button(
-                    shapes = ButtonDefaults.shapes(),
                     onClick = {
                             val (finalRepeat, finalDayTimes) =
                                 when (selectedRepeat) {

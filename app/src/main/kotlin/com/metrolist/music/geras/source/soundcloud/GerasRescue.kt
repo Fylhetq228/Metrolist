@@ -33,7 +33,10 @@ object GerasRescue {
 
     /** Returns true if a rescue was started; [onGiveUp] runs if no match is found. */
     fun tryRescue(context: Context, player: Player, mediaId: String, onGiveUp: () -> Unit): Boolean {
-        if (SoundCloudSource.isScId(mediaId) || !tried.add(mediaId)) return false
+        if (!GerasScFirst.isEligible(mediaId) || !player.playWhenReady) return false
+        val failure = player.playerError
+        val index = player.currentMediaItemIndex
+        if (!tried.add(mediaId)) return false
         val meta = player.currentMediaItem?.metadata ?: return false
         scope.launch {
             val src = SourceTrack(meta.title, meta.artists.map { it.name }, meta.duration.takeIf { it > 0 })
@@ -48,15 +51,17 @@ object GerasRescue {
                         ?.maxByOrNull { it.second }?.first
                 }
             }
-            val index = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == mediaId }
-            if (match == null || index == null) {
+            // The queue may have changed, or a retry may already be playing.
+            if (player.currentMediaItemIndex != index || player.currentMediaItem?.mediaId != mediaId ||
+                !player.playWhenReady || player.playerError !== failure || player.playbackState != Player.STATE_IDLE
+            ) return@launch
+            if (match == null) {
                 onGiveUp()
                 return@launch
             }
             // Keep the YouTube metadata the user knows, only swap the audio source.
             val item = match.toMetadata().copy(title = meta.title, artists = meta.artists, album = meta.album, thumbnailUrl = meta.thumbnailUrl ?: match.thumbnail).toMediaItem()
             player.replaceMediaItem(index, item)
-            if (player.currentMediaItemIndex != index) player.seekTo(index, 0)
             player.prepare()
             player.play()
             main.post { Toast.makeText(context, R.string.geras_rescue_toast, Toast.LENGTH_LONG).show() }

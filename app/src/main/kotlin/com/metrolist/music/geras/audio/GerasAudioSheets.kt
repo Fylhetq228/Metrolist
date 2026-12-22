@@ -1,5 +1,6 @@
 package com.metrolist.music.geras.audio
 
+import com.metrolist.music.geras.ui.gerasPanel
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -94,8 +95,7 @@ private fun Chip(text: String, selected: Boolean, c: GerasPlayerColors, onClick:
         contentAlignment = Alignment.Center,
         modifier = Modifier.gerasBounce(0.92f)
             .height(34.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) c.accent else c.content.copy(alpha = 0.08f))
+            .gerasPanel(if (selected) c.accent else c.content.copy(alpha = 0.08f), RoundedCornerShape(50))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp),
     ) {
@@ -175,8 +175,7 @@ fun GerasSpeedSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, embedded: 
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.gerasBounce(0.92f)
                             .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) c.accent else c.content.copy(alpha = 0.08f))
+                            .gerasPanel(if (selected) c.accent else c.content.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
                             .clickable { GerasAudio.setSpeedFx(fx.copy(speed = speed, linked = linked)) }
                             .padding(vertical = 12.dp),
                     ) {
@@ -220,8 +219,7 @@ fun GerasSpeedSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, embedded: 
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(50))
-                        .background(c.content.copy(alpha = 0.08f))
+                        .gerasPanel(c.content.copy(alpha = 0.08f), RoundedCornerShape(50))
                         .padding(4.dp),
                 ) {
                     Segment(stringResource(R.string.geras_pitch_linked), fx.linked, c, Modifier.weight(1f)) {
@@ -337,8 +335,7 @@ private fun StepButton(text: String, c: GerasPlayerColors, onClick: () -> Unit) 
         contentAlignment = Alignment.Center,
         modifier = Modifier.gerasBounce(0.92f)
             .size(40.dp)
-            .clip(RoundedCornerShape(50))
-            .background(c.content.copy(alpha = 0.08f))
+            .gerasPanel(c.content.copy(alpha = 0.08f), RoundedCornerShape(50))
             .clickable(onClick = onClick),
     ) { Text(text, color = c.content, fontSize = 20.sp, fontWeight = FontWeight.Medium) }
 }
@@ -451,8 +448,7 @@ fun GerasEqualizerSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, onOpen
                 modifier = Modifier
                     .padding(top = 12.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(c.content.copy(alpha = 0.06f))
+                    .gerasPanel(c.content.copy(alpha = 0.06f), RoundedCornerShape(18.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.graphic_eq), null, tint = c.contentMuted, modifier = Modifier.size(18.dp))
@@ -773,8 +769,7 @@ private fun LoopControls(c: GerasPlayerColors) {
                 .gerasBounce(0.92f)
                 .weight(1f)
                 .height(48.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(androidx.compose.animation.animateColorAsState(if (armed) c.accent else c.content.copy(alpha = 0.08f), label = "loopBg").value)
+                .gerasPanel(androidx.compose.animation.animateColorAsState(if (armed) c.accent else c.content.copy(alpha = 0.08f), label = "loopBg").value, RoundedCornerShape(16.dp))
                 .clickable { GerasLoop.tap(player.currentPosition) },
         ) {
             androidx.compose.animation.AnimatedContent(label, transitionSpec = { com.metrolist.music.geras.ui.GerasTextSwap }, label = "loopLabel") { text ->
@@ -842,8 +837,7 @@ fun GerasSleepSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, embedded: 
                                 .gerasBounce(0.9f)
                                 .weight(1f)
                                 .height(54.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(c.content.copy(alpha = 0.08f))
+                                .gerasPanel(c.content.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
                                 .clickable {
                                     timer.start(m, false, fade)
                                     onDismiss()
@@ -909,8 +903,7 @@ fun GerasSoundSheet(colors: GerasPlayerColors, initialTab: Int, onDismiss: () ->
                 Modifier
                     .padding(horizontal = 20.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(50))
-                    .background(c.content.copy(alpha = 0.07f))
+                    .gerasPanel(c.content.copy(alpha = 0.07f), RoundedCornerShape(50))
                     .padding(4.dp),
             ) {
                 listOf(R.string.geras_tab_eq, R.string.geras_tab_speed, R.string.geras_tab_sleep).forEachIndexed { i, res ->
@@ -921,8 +914,7 @@ fun GerasSoundSheet(colors: GerasPlayerColors, initialTab: Int, onDismiss: () ->
                         modifier = Modifier
                             .weight(1f)
                             .height(38.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(bg)
+                            .gerasPanel(bg, RoundedCornerShape(50))
                             .clickable { tab = i },
                     ) {
                         Text(

@@ -84,7 +84,7 @@ fun NavGraphBuilder.navigationBuilder(
             return@composable
         }
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
+        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.ON)
         val isSystemInDarkTheme = isSystemInDarkTheme()
         val useDarkTheme =
             remember(darkTheme, isSystemInDarkTheme) {
@@ -462,6 +462,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("wrapped") {
+        com.metrolist.music.geras.profile.GerasProfileScreen(navController, wrapped = true)
+    }
+    composable("wrapped/story") {
         WrappedScreen()
     }
 

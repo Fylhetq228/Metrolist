@@ -224,6 +224,8 @@ class MetrolistWidgetManager @Inject constructor(
         views.setOnClickPendingIntent(R.id.widget_album_art, getOpenAppIntent())
         views.setOnClickPendingIntent(R.id.widget_play_pause_container, getPlayPauseIntent())
         views.setOnClickPendingIntent(R.id.widget_like_button, getLikeIntent())
+        views.setOnClickPendingIntent(R.id.widget_glass_next, getTurntableNextIntent())
+        views.setOnClickPendingIntent(R.id.widget_song_title, getOpenAppIntent())
 
         return views
     }

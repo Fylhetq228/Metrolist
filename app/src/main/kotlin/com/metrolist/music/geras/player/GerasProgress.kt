@@ -76,12 +76,12 @@ fun GerasSeekBar(
     loopB: Long? = null,
 ) {
     var dragFraction by remember { mutableStateOf<Float?>(null) }
-    val active by animateFloatAsState(if (dragFraction != null) 1f else 0f, label = "seekActive")
+    val active by animateFloatAsState(if (dragFraction != null) 1f else 0f, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.74f, stiffness = 520f), label = "seekActive")
 
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(24.dp)
+            .height(32.dp)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures { pos ->
@@ -94,12 +94,12 @@ fun GerasSeekBar(
                 detectHorizontalDragGestures(
                     onDragStart = { pos ->
                         dragFraction = (pos.x / size.width).coerceIn(0f, 1f)
-                        onScrub((dragFraction!! * durationProvider()).toLong())
+                        onScrub(durationProvider().takeIf { it > 0 }?.let { (dragFraction!! * it).toLong() })
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
                         dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
-                        onScrub((dragFraction!! * durationProvider()).toLong())
+                        onScrub(durationProvider().takeIf { it > 0 }?.let { (dragFraction!! * it).toLong() })
                     },
                     onDragEnd = {
                         val d = durationProvider()
@@ -116,7 +116,7 @@ fun GerasSeekBar(
     ) {
         val d = durationProvider()
         val fraction = dragFraction ?: if (d > 0) (positionProvider().toFloat() / d).coerceIn(0f, 1f) else 0f
-        val stroke = (3.dp + 3.dp * active).toPx()
+        val stroke = (4.dp + 3.dp * active).toPx()
         val y = size.height / 2
         drawLine(colors.contentMuted.copy(alpha = 0.25f), Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Round)
         // A-B loop: shaded fragment and two ticks.
@@ -129,8 +129,11 @@ fun GerasSeekBar(
         if (fraction > 0f) {
             drawLine(colors.accent, Offset(0f, y), Offset(size.width * fraction, y), stroke, StrokeCap.Round)
         }
-        if (active > 0f) {
-            drawCircle(colors.accent, radius = 7.dp.toPx() * active, center = Offset(size.width * fraction, y))
+        if (enabled && d > 0) {
+            val center = Offset(size.width * fraction, y)
+            val radius = (4.dp + 3.dp * active.coerceIn(0f, 1f)).toPx()
+            drawCircle(colors.accent.copy(alpha = 0.15f), radius * 1.8f, center)
+            drawCircle(colors.accent, radius, center)
         }
     }
 }

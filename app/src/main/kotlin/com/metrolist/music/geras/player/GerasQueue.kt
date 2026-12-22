@@ -1,5 +1,7 @@
 package com.metrolist.music.geras.player
 
+import androidx.compose.ui.graphics.compositeOver
+import com.metrolist.music.geras.ui.gerasPanel
 import com.metrolist.music.geras.ui.gerasPanelFill
 
 import androidx.compose.animation.animateColorAsState
@@ -85,23 +87,26 @@ fun GerasQueue(state: BottomSheetState, modifier: Modifier = Modifier) {
     val repeat by playerConnection.repeatMode.collectAsStateWithLifecycle()
     val title by playerConnection.queueTitle.collectAsStateWithLifecycle()
 
+    var dragInfo by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val windows = remember { mutableStateListOf<Timeline.Window>() }
     LaunchedEffect(queueWindows) {
+        dragInfo = null
         windows.clear()
         windows.addAll(queueWindows)
     }
     val currentUid = queueWindows.getOrNull(currentIndex)?.uid
     val listState = rememberLazyListState()
-    var dragInfo by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
+        if (from.index !in windows.indices || to.index !in windows.indices) return@rememberReorderableLazyListState
         dragInfo = (dragInfo?.first ?: from.index) to to.index
-        windows.move(from.index.coerceIn(0, windows.lastIndex), to.index.coerceIn(0, windows.lastIndex))
+        windows.move(from.index, to.index)
     }
     LaunchedEffect(reorder.isAnyItemDragging) {
         if (!reorder.isAnyItemDragging) {
             dragInfo?.let { (from, to) ->
-                val f = from.coerceIn(0, queueWindows.lastIndex)
-                val t = to.coerceIn(0, queueWindows.lastIndex)
+                if (from !in queueWindows.indices || to !in queueWindows.indices || queueWindows.size != player.mediaItemCount) return@let
+                val f = from
+                val t = to
                 if (!player.shuffleModeEnabled) {
                     player.moveMediaItem(f, t)
                 } else {
@@ -152,8 +157,7 @@ fun GerasQueue(state: BottomSheetState, modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .gerasBounce(0.9f)
                         .size(44.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(scheme.surfaceContainerHigh)
+                        .gerasPanel(scheme.surfaceContainerHigh, RoundedCornerShape(50))
                         .clickable { state.collapseSoft() },
                 ) {
                     Icon(painterResource(R.drawable.expand_more), null, tint = scheme.onSurface, modifier = Modifier.size(22.dp))
@@ -207,6 +211,9 @@ fun GerasQueue(state: BottomSheetState, modifier: Modifier = Modifier) {
                                         .fillMaxSize()
                                         .padding(horizontal = 12.dp, vertical = 3.dp)
                                         .clip(RoundedCornerShape(18.dp))
+                                        .graphicsLayer {
+                                            alpha = if (isCurrent) 0f else (kotlin.math.abs(runCatching { dismiss.requireOffset() }.getOrDefault(0f)) / 64.dp.toPx()).coerceIn(0f, 1f)
+                                        }
                                         .background(Color(0xFFE5645A).copy(alpha = 0.85f))
                                         .padding(end = 20.dp),
                                 ) {
@@ -217,25 +224,29 @@ fun GerasQueue(state: BottomSheetState, modifier: Modifier = Modifier) {
                             val bg by animateColorAsState(
                                 when {
                                     dragging -> scheme.surfaceContainerHighest
-                                    isCurrent -> scheme.primary.copy(alpha = 0.14f)
+                                    isCurrent -> scheme.primary.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainer)
                                     else -> scheme.surfaceContainer
                                 },
                                 label = "qbg",
                             )
                             val meta = window.mediaItem.metadata
+                            val lift by androidx.compose.animation.core.animateFloatAsState(
+                                if (dragging) 1.025f else 1f,
+                                androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 520f),
+                                label = "queueLift",
+                            )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .gerasBounce(0.975f)
                                     .padding(horizontal = 12.dp, vertical = 3.dp)
                                     .graphicsLayer {
-                                        val s = if (dragging) 1.03f else 1f
-                                        scaleX = s
-                                        scaleY = s
+                                        scaleX = lift
+                                        scaleY = lift
                                         alpha = if (played) 0.45f else 1f
                                     }
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(bg)
+                                    .gerasPanel(bg, RoundedCornerShape(18.dp))
                                     .clickable {
                                         if (isCurrent) {
                                             playerConnection.togglePlayPause()
@@ -247,7 +258,11 @@ fun GerasQueue(state: BottomSheetState, modifier: Modifier = Modifier) {
                                     .padding(8.dp),
                             ) {
                                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(scheme.surfaceContainerHigh)) {
-                                    AsyncImage(meta?.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    if (meta?.thumbnailUrl.isNullOrBlank()) {
+                                        RecordArtwork(meta?.title.orEmpty())
+                                    } else {
+                                        AsyncImage(meta?.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    }
                                     if (isCurrent) {
                                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
                                             Icon(painterResource(R.drawable.graphic_eq), null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -265,7 +280,10 @@ fun GerasQueue(state: BottomSheetState, modifier: Modifier = Modifier) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        (meta?.artists?.joinToString { it.name }.orEmpty()) + (meta?.duration?.takeIf { it > 0 }?.let { " · " + makeTimeString(it * 1000L) } ?: ""),
+                                        listOfNotNull(
+                                            meta?.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() },
+                                            meta?.duration?.takeIf { it > 0 }?.let { makeTimeString(it * 1000L) },
+                                        ).joinToString(" · "),
                                         fontSize = 13.sp,
                                         color = scheme.onSurfaceVariant,
                                         maxLines = 1,

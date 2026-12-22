@@ -78,6 +78,10 @@ class App :
         com.metrolist.music.geras.net.GerasDpi.init(this)
         com.metrolist.music.geras.lyrics.GerasLyricsVerify.init(this)
         com.metrolist.music.geras.net.GerasDpi.install()
+        com.metrolist.innertube.GerasTransport.useDnsCase = com.metrolist.music.geras.net.GerasDpi::useDnsCase
+        YouTube.setPublicApiHostPolicy {
+            com.metrolist.music.geras.net.GerasDpi.publicMusicApi
+        }
 
         // Install crash handler first
         CrashHandler.install(this)

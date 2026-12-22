@@ -5,10 +5,10 @@
 
 package com.metrolist.music.ui.component
 
+import com.metrolist.music.geras.ui.gerasPanel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +36,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.metrolist.music.geras.ui.GlassTextButton as TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,19 +82,10 @@ fun DefaultDialog(
         Surface(
             modifier = Modifier
                 .padding(24.dp)
-                .border(
-                    1.dp,
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f),
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.04f),
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.10f),
-                        ),
-                    ),
-                    dialogShape,
-                ),
+                .gerasPanel(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f), dialogShape),
             shape = dialogShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = androidx.compose.ui.graphics.Color.Transparent,
             tonalElevation = 0.dp,
         ) {
             Column(
@@ -269,19 +260,10 @@ fun ListDialog(
         Surface(
             modifier = Modifier
                 .padding(24.dp)
-                .border(
-                    1.dp,
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f),
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.04f),
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.10f),
-                        ),
-                    ),
-                    dialogShape,
-                ),
+                .gerasPanel(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f), dialogShape),
             shape = dialogShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = androidx.compose.ui.graphics.Color.Transparent,
             tonalElevation = 0.dp,
         ) {
             Column(

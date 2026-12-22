@@ -45,6 +45,7 @@ import java.util.concurrent.TimeUnit
 class InnerTube(
     client: HttpClient? = null,
 ) {
+    @Volatile var usePublicApiHost: () -> Boolean = { false }
     private var configuredProxy: Proxy? = null
     private var configuredProxyAuth: String? = null
     private var httpClient = client ?: createClient()
@@ -168,6 +169,24 @@ class InnerTube(
                     protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
                     retryOnConnectionFailure(true)
                     cache(okhttp3.Cache(File(System.getProperty("java.io.tmpdir"), "http_cache"), 50L * 1024L * 1024L))
+                    addInterceptor { chain ->
+                        val request = chain.request()
+                        // Keep account traffic and mutations on the original origin.
+                        val publicRead = request.url.isHttps && request.url.host == "music.youtube.com" &&
+                            request.url.encodedPath in setOf("/youtubei/v1/search", "/youtubei/v1/browse", "/youtubei/v1/next", "/youtubei/v1/music/get_search_suggestions") &&
+                            cookie.isNullOrBlank() && request.header("Authorization").isNullOrBlank()
+                        if (publicRead && configuredProxy == null && usePublicApiHost()) {
+                            val url = request.url.newBuilder().host("youtubei.googleapis.com").build()
+                            chain.proceed(request.newBuilder().url(url)
+                                .removeHeader("Host").removeHeader("Cookie").removeHeader("Authorization")
+                                .removeHeader("Origin").removeHeader("X-Origin").removeHeader("Referer")
+                                .header("Accept-Encoding", "identity")
+                                .build())
+                        } else {
+                            chain.proceed(request)
+                        }
+                    }
+                    if (configuredProxy == null) GerasTransport.configure(this)
                     configuredProxy?.let(::proxy)
                     configuredProxyAuth?.let { auth ->
                         proxyAuthenticator { _, response ->

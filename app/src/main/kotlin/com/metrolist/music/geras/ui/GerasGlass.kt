@@ -14,7 +14,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,10 +45,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -99,11 +105,7 @@ object GerasGlass {
     /** Lens refraction needs RuntimeShader (Android 13+); older phones get the blurred glass. */
     val lensSupported: Boolean get() = android.os.Build.VERSION.SDK_INT >= 33
 
-    /** Material of the glass: how much it bends, blurs and lets through. */
-    class Material(val refraction: Dp, val depth: Dp, val blur: Dp, val tint: Float, val vibrancy: Boolean)
 
-    /** "Smoky" glass picked in design round 2: bends like a lens, dark tint mutes what is behind. */
-    var material = Material(refraction = 20.dp, depth = 28.dp, blur = 2.dp, tint = 0.52f, vibrancy = false)
 }
 
 /**
@@ -120,14 +122,16 @@ fun Modifier.gerasLensGlass(
     refraction: Dp = 14.dp,
     depth: Dp = 24.dp,
 ): Modifier {
+    val enabled by rememberPreference(GerasGlassEnabledKey, true)
+    if (!enabled) return gerasRaised(shape, tint.copy(alpha = .16f), elevation = 0.dp)
     if (backdrop == null || !GerasGlass.lensSupported) return gerasRaised(shape, tint.copy(alpha = tintAlpha + 0.03f), elevation = 0.dp)
-    return this.drawBackdrop(
+    return this.opticalEdge(shape).drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
             vibrancy()
-            blur(3.dp.toPx())
-            lens(refraction.toPx(), depth.toPx())
+            blur(3.2.dp.toPx())
+            lens(refraction.toPx(), depth.toPx() * 1.15f)
         },
         highlight = { com.kyant.backdrop.highlight.Highlight.Default },
         shadow = { com.kyant.backdrop.shadow.Shadow.Default },
@@ -148,27 +152,72 @@ fun Modifier.gerasGlassSource(): Modifier {
  * surface. Returns null when it cannot be drawn here, so callers fall back to blurred glass.
  */
 @Composable
-private fun Modifier.liquidGlassOrNull(shape: Shape, tint: Color, enabled: Boolean): Modifier? {
+private fun Modifier.liquidGlassOrNull(shape: Shape, tint: Color, enabled: Boolean, opacity: Float, blurRadius: Dp): Modifier? {
     val backdrop = GerasGlass.LocalBackdrop.current ?: return null
     if (!enabled || !GerasGlass.lensSupported) return null
-    val m = GerasGlass.material
-    return this.drawBackdrop(
+    return this.opticalEdge(shape).drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
-            if (m.vibrancy) vibrancy()
-            if (m.blur > 0.dp) blur(m.blur.toPx())
-            lens(m.refraction.toPx(), m.depth.toPx())
+            vibrancy()
+            if (blurRadius > 0.dp) blur(blurRadius.toPx())
+            lens(16.dp.toPx(), 28.dp.toPx())
         },
         highlight = { com.kyant.backdrop.highlight.Highlight.Default },
         shadow = { com.kyant.backdrop.shadow.Shadow.Default },
-        onDrawSurface = { drawRect(tint.copy(alpha = m.tint)) },
+        onDrawSurface = { drawRect(tint.copy(alpha = opacity)) },
     )
 }
 
+/** The highlight tracks a finger without consuming drags, taps or long presses. */
+@Composable
+private fun Modifier.opticalEdge(shape: Shape): Modifier {
+    var touching by remember { mutableStateOf(false) }
+    var lastPoint by remember { mutableStateOf(Offset.Zero) }
+    val intensity by animateFloatAsState(
+        if (!touching) 0f else 1f,
+        spring(dampingRatio = .86f, stiffness = if (!touching) 260f else 1300f),
+        label = "glassReflection",
+    )
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            touching = true
+            lastPoint = down.position
+            try {
+                while (true) {
+                    val point = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    if (point == null || !point.pressed) break
+                    lastPoint = point.position
+                }
+            } finally {
+                touching = false
+            }
+        }
+    }.drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val rim = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())
+        val glints = Brush.linearGradient(
+            0f to Color(0xB5FFFFFF), .18f to Color(0x21D8EDFF),
+            .4f to Color(0x06FFFFFF), .75f to Color(0x12FFFFFF), 1f to Color(0x81DAEFFF),
+        )
+        val radius = size.height.coerceIn(36.dp.toPx(), 90.dp.toPx()) * 1.4f
+        onDrawWithContent {
+            drawContent()
+            drawOutline(outline, glints, style = rim)
+            if (intensity > .002f) {
+                val point = lastPoint
+                val glow = Brush.radialGradient(listOf(Color.White, Color.Transparent), point, radius)
+                drawOutline(outline, glow, alpha = .12f * intensity)
+                drawOutline(outline, glow, alpha = .78f * intensity, style = rim)
+            }
+        }
+    }
+}
+
 /** Glass defaults: dark tint so the bars match the dark app, still see-through, bright lens rim. */
-const val GerasLensOpacity = 0.74f
-const val GerasLensBlur = 18f
+const val GerasLensOpacity = 0.44f
+const val GerasLensBlur = 6f
 
 /**
  * "Liquid glass", lens variant: the backdrop is only slightly blurred and lightly tinted, so
@@ -181,11 +230,13 @@ fun Modifier.gerasGlass(
     tint: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     /** False for glass inside the screen content itself: it cannot bend a picture it is part of. */
     lens: Boolean = true,
+    protectText: Boolean = false,
 ): Modifier {
     val enabled by rememberPreference(GerasGlassEnabledKey, true)
     val opacity by rememberPreference(GerasGlassOpacityKey, GerasLensOpacity)
     val blur by rememberPreference(GerasGlassBlurKey, GerasLensBlur)
-    if (lens) liquidGlassOrNull(shape, tint, enabled)?.let { return it }
+    val radius = if (protectText) (blur * 1.65f).coerceAtMost(40f) else blur
+    if (lens) liquidGlassOrNull(shape, tint, enabled, opacity, radius.dp)?.let { return it }
     return this
         .shadow(elevation = 18.dp, shape = shape, ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.55f))
         .clip(shape)
@@ -196,7 +247,7 @@ fun Modifier.gerasGlass(
                     style = HazeStyle(
                         backgroundColor = tint,
                         tints = listOf(HazeTint(tint.copy(alpha = opacity))),
-                        blurRadius = blur.dp,
+                        blurRadius = radius.dp,
                         noiseFactor = 0.02f,
                     ),
                 )
@@ -261,6 +312,7 @@ class GerasNavTab(
 
 @Composable
 fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
+    if (tabs.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
     val density = androidx.compose.ui.platform.LocalDensity.current
     val selectedIndex = tabs.indexOfFirst { it.selected }
@@ -272,20 +324,22 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 22.dp, vertical = 8.dp)
                 .fillMaxWidth()
                 .height(62.dp)
                 .gerasGlass(RoundedCornerShape(50))
                 .padding(4.dp),
         ) {
             val widthPx = with(density) { maxWidth.toPx() }
-            val tabW = widthPx / tabs.size.coerceAtLeast(1)
+            val tabW = widthPx / tabs.size
+            if (tabW <= 0f) return@BoxWithConstraints
             // Two edges on different springs: the leading edge runs ahead, the trailing one
             // catches up, so the drop stretches while it travels and settles with a wobble.
             val left = remember { Animatable(tabW * selectedIndex.coerceAtLeast(0)) }
             val right = remember { Animatable(tabW * (selectedIndex.coerceAtLeast(0) + 1)) }
             val visible by animateFloatAsState(if (selectedIndex >= 0) 1f else 0f, label = "dropVisible")
-            var dragging by remember { mutableStateOf(false) }
+            var dragging by remember(tabW) { mutableStateOf(false) }
+            var dragTarget by remember(tabW) { androidx.compose.runtime.mutableIntStateOf(-1) }
             val lift by animateFloatAsState(if (dragging) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "dropLift")
 
             fun moveTo(index: Int) {
@@ -338,10 +392,10 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                     .clip(RoundedCornerShape(50))
                     .background(
                         Brush.verticalGradient(
-                            listOf(scheme.onSurface.copy(alpha = 0.20f + 0.06f * lift), scheme.onSurface.copy(alpha = 0.08f)),
+                            listOf(scheme.onSurface.copy(alpha = 0.16f + 0.10f * lift), scheme.onSurface.copy(alpha = 0.08f)),
                         ),
                     )
-                    .glassLighting(RoundedCornerShape(50), strength = 0.9f + lift * 0.4f),
+                    .glassLighting(RoundedCornerShape(50), strength = 0.58f + lift * 0.42f),
             )
 
             Row(
@@ -350,11 +404,11 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                     .fillMaxSize()
                     .pointerInput(tabs.size, tabW) {
                         detectHorizontalDragGestures(
-                            onDragStart = { dragging = true },
+                            onDragStart = { dragTarget = currentSelected; dragging = true },
                             onDragEnd = {
                                 dragging = false
-                                val index = (((left.value + right.value) / 2f) / tabW).toInt().coerceIn(0, currentTabs.lastIndex)
-                                if (index != currentSelected) {
+                                val index = dragTarget
+                                if (index in currentTabs.indices && index != currentSelected) {
                                     pending = index
                                     currentTabs[index].onClick()
                                 }
@@ -366,6 +420,7 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                         ) { change, _ ->
                             change.consume()
                             val center = change.position.x.coerceIn(tabW / 2f, widthPx - tabW / 2f)
+                            dragTarget = (center / tabW).toInt().coerceIn(0, currentTabs.lastIndex)
                             scope.launch { left.animateTo(center - tabW / 2f, spring(dampingRatio = 0.8f, stiffness = 1200f)) }
                             scope.launch { right.animateTo(center + tabW / 2f, spring(dampingRatio = 0.8f, stiffness = 900f)) }
                         }
@@ -387,29 +442,32 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                             .weight(1f)
                             .fillMaxSize()
                             .gerasBounce(0.86f, dim = false)
-                            .pointerInput(tabIndex) {
-                                detectTapGestures(
-                                    onTap = { currentTabs.getOrNull(tabIndex)?.onClick?.invoke() },
-                                    onLongPress = { currentTabs.getOrNull(tabIndex)?.onLongClick?.invoke() },
-                                )
-                            },
+                            .semantics { selected = tab.selected }
+                            .combinedClickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = androidx.compose.ui.semantics.Role.Tab,
+                                onClick = { currentTabs.getOrNull(tabIndex)?.onClick?.invoke() },
+                                onLongClick = { currentTabs.getOrNull(tabIndex)?.onLongClick?.invoke() },
+                            ),
                     ) {
                         Icon(
                             painter = painterResource(if (tab.selected) tab.iconActive else tab.icon),
-                            contentDescription = tab.label,
-                            tint = scheme.onSurface.copy(alpha = 0.6f + 0.4f * sel),
+                            contentDescription = null,
+                            tint = scheme.onSurface.copy(alpha = 0.68f + 0.32f * sel.coerceIn(0f, 1f)),
                             modifier = Modifier
                                 .size(22.dp)
                                 .graphicsLayer {
-                                    scaleX = pop.value
-                                    scaleY = pop.value
+                                    scaleX = pop.value * (1f + .08f * sel)
+                                    scaleY = scaleX
+                                    translationY = -1.dp.toPx() * sel
                                 },
                         )
                         Text(
                             text = tab.label,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.Medium,
-                            color = scheme.onSurface.copy(alpha = 0.6f + 0.4f * sel),
+                            color = scheme.onSurface.copy(alpha = 0.68f + 0.32f * sel.coerceIn(0f, 1f)),
                             maxLines = 1,
                         )
                     }
@@ -427,9 +485,11 @@ fun GerasMiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val metadata by playerConnection.mediaMetadata.collectAsState()
+    val metadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
+    val playback by playerConnection.playbackState.collectAsStateWithLifecycle()
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
     val currentSong by playerConnection.currentSong.collectAsStateWithLifecycle(initialValue = null)
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val canNext by playerConnection.canSkipNext.collectAsStateWithLifecycle()
     val canPrev by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
     val liked = currentSong?.song?.liked == true
@@ -445,7 +505,16 @@ fun GerasMiniPlayer(
                 .padding(top = 4.dp)
                 .fillMaxWidth()
                 .height(58.dp)
-                .gerasGlass(RoundedCornerShape(50))
+                .gerasGlass(RoundedCornerShape(50), protectText = true)
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        .16f to scheme.surface.copy(alpha = .26f),
+                        .71f to scheme.surface.copy(alpha = .20f),
+                        1f to Color.Transparent,
+                    ),
+                    RoundedCornerShape(50),
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -460,8 +529,14 @@ fun GerasMiniPlayer(
                         onDragEnd = {
                             val v = offset.value
                             when {
-                                v < -size.width * 0.18f && canNext -> playerConnection.seekToNext()
-                                v > size.width * 0.18f && canPrev -> playerConnection.seekToPrevious()
+                                v < -size.width * 0.18f && canNext -> {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    playerConnection.seekToNext()
+                                }
+                                v > size.width * 0.18f && canPrev -> {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    playerConnection.seekToPrevious()
+                                }
                             }
                             scope.launch { offset.animateTo(0f, spring()) }
                         },
@@ -474,26 +549,28 @@ fun GerasMiniPlayer(
                 modifier = Modifier
                     .size(44.dp)
                     .graphicsLayer { translationX = offset.value * 0.4f }
-                    .clip(RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(scheme.surfaceVariant),
             ) {
                 androidx.compose.animation.Crossfade(targetState = metadata?.thumbnailUrl, animationSpec = androidx.compose.animation.core.tween(350), label = "miniCover") { url ->
-                    AsyncImage(
+                    if (url.isNullOrBlank()) {
+                        com.metrolist.music.geras.player.RecordArtwork(metadata?.title.orEmpty())
+                    } else AsyncImage(
                         model = url,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                ProgressRing(positionState, durationState, scheme.primary)
+
             }
             Spacer(Modifier.width(12.dp))
             Column(
                 Modifier
                     .weight(1f)
                     .graphicsLayer {
-                        translationX = offset.value
-                        alpha = 1f - (abs(offset.value) / 400f).coerceIn(0f, 0.7f)
+                        translationX = offset.value.coerceIn(-size.width, size.width)
+                        alpha = 1f - (abs(offset.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.7f)
                     },
             ) {
               androidx.compose.animation.AnimatedContent(
@@ -530,9 +607,18 @@ fun GerasMiniPlayer(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.gerasBounce(0.96f)
                     .size(44.dp)
-                    .clip(RoundedCornerShape(50))
+                    .gerasPanel(scheme.onSurface, RoundedCornerShape(50))
                     .clickable { playerConnection.togglePlayPause() },
             ) {
+                if (playback == androidx.media3.common.Player.STATE_BUFFERING) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(40.dp),
+                        color = scheme.surface,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    ProgressRing(positionState, durationState, scheme.surface)
+                }
                 AnimatedContent(
                     targetState = isPlaying,
                     transitionSpec = { (scaleIn(initialScale = 0.6f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.6f) + fadeOut()) },
@@ -540,9 +626,9 @@ fun GerasMiniPlayer(
                 ) { playing ->
                     Icon(
                         painter = painterResource(if (playing) R.drawable.pause else R.drawable.play),
-                        contentDescription = null,
-                        tint = scheme.onSurface,
-                        modifier = Modifier.size(26.dp),
+                        contentDescription = androidx.compose.ui.res.stringResource(if (playing) R.string.pause else R.string.play),
+                        tint = scheme.surface,
+                        modifier = Modifier.size(23.dp),
                     )
                 }
             }
@@ -552,11 +638,11 @@ fun GerasMiniPlayer(
 
 @Composable
 private fun ProgressRing(position: MutableLongState, duration: MutableLongState, color: Color) {
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize().padding(2.dp)) {
         val d = duration.longValue
         val p = if (d > 0) (position.longValue.toFloat() / d).coerceIn(0f, 1f) else 0f
         val stroke = 2.5.dp.toPx()
-        drawArc(Color.Black.copy(alpha = 0.35f), 0f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke), topLeft = Offset(stroke / 2, stroke / 2), size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke))
+        drawArc(color.copy(alpha = 0.15f), 0f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke), topLeft = Offset(stroke / 2, stroke / 2), size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke))
         drawArc(color, -90f, 360f * p, false, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = StrokeCap.Round), topLeft = Offset(stroke / 2, stroke / 2), size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke))
     }
 }
@@ -574,24 +660,61 @@ private fun MiniButton(icon: Int, tint: Color, size: Dp = 44.dp, onClick: () -> 
     }
 }
 
-/**
- * Fill for glass panels inside a screen (cards, groups, fields): the colour plus a sheen at the
- * top and lit edges that catch the light like the bars do. Use after a clip to the panel shape.
- */
-fun Modifier.gerasPanelFill(color: Color): Modifier = this.then(Modifier.drawBehind {
-    drawRect(color)
-    drawRect(
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.07f),
-            0.45f to Color.Transparent,
-            1f to Color.White.copy(alpha = 0.02f),
-        ),
+/** In-content surfaces cannot sample their own backdrop. Cache their lighting per size. */
+fun Modifier.gerasPanel(color: Color, shape: Shape): Modifier =
+    clip(shape)
+        .gerasPanelFill(color)
+        .border(
+            0.8.dp,
+            Brush.linearGradient(
+                0f to Color(0x42EFF7FF),
+                0.36f to Color(0x11D9ECFF),
+                0.68f to Color(0x08FFFFFF),
+                1f to Color(0x23A8C4FF),
+            ),
+            shape,
+        )
+
+fun Modifier.gerasPanelFill(color: Color): Modifier = drawWithCache {
+    val light = Brush.radialGradient(
+        colors = listOf(Color(0x13C4E9FF), Color.Transparent),
+        center = Offset(size.width * 0.12f, 0f),
+        radius = (size.width * 0.76f).coerceAtLeast(1f),
     )
-    val line = 1.dp.toPx()
-    drawRect(Color.White.copy(alpha = 0.16f), size = androidx.compose.ui.geometry.Size(size.width, line))
-    drawRect(
-        Color.White.copy(alpha = 0.05f),
-        topLeft = Offset(0f, size.height - line),
-        size = androidx.compose.ui.geometry.Size(size.width, line),
+    val sheen = Brush.verticalGradient(
+        0f to Color(0x0BFFFFFF),
+        0.55f to Color.Transparent,
+        1f to Color(0x06000000),
     )
-})
+    onDrawBehind {
+        drawRect(color)
+        drawRect(light)
+        drawRect(sheen)
+    }
+}
+
+@Composable
+fun Modifier.gerasCanvas(): Modifier {
+    val scheme = MaterialTheme.colorScheme
+    if (scheme.background == Color.Black || scheme.background.red > 0.5f) return this
+    return drawWithCache {
+        val glow = Brush.radialGradient(
+            colors = listOf(Color(0x54325077), Color.Transparent),
+            center = Offset(size.width * 0.88f, 0f),
+            radius = size.width.coerceAtLeast(1f),
+        )
+        val reflection = Brush.radialGradient(
+            colors = listOf(Color(0x38483570), Color.Transparent),
+            center = Offset(0f, size.height * 0.82f),
+            radius = (size.width * 0.85f).coerceAtLeast(1f),
+        )
+        onDrawBehind {
+            drawRect(glow)
+            drawRect(reflection)
+        }
+    }
+}
+
+@Composable
+fun Modifier.gerasFloatingAction(): Modifier =
+    gerasPanel(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(50))

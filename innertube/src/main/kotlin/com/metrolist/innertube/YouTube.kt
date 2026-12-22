@@ -90,6 +90,10 @@ import kotlinx.coroutines.CancellationException
 object YouTube {
     private val innerTube = InnerTube()
 
+    fun setPublicApiHostPolicy(enabled: () -> Boolean) {
+        innerTube.usePublicApiHost = enabled
+    }
+
     var locale: YouTubeLocale
         get() = innerTube.locale
         set(value) {

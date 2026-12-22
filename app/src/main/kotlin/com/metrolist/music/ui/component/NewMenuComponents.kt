@@ -5,6 +5,7 @@
 
 package com.metrolist.music.ui.component
 
+import com.metrolist.music.geras.ui.gerasPanel
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.basicMarquee
@@ -19,7 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
+import com.metrolist.music.geras.ui.GlassCard as Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,12 +71,14 @@ private fun NewActionButton(
     Card(
         modifier =
             modifier
+                .gerasPanel(animatedBackground, RoundedCornerShape(22.dp))
                 .clickable(enabled = enabled) { performAction = true },
         colors =
             CardDefaults.cardColors(
-                containerColor = animatedBackground,
+                containerColor = Color.Transparent,
+                contentColor = animatedContent,
             ),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(22.dp),
         elevation =
             CardDefaults.cardElevation(),
     ) {

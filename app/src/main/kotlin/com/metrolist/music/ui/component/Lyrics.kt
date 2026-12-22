@@ -35,7 +35,7 @@ fun Lyrics(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 lyricsViewModel = lyricsViewModel,
             )
-            if (sceneCards && showLyrics) {
+            if (sceneCards && showLyrics && !com.metrolist.music.geras.player.LocalKaraoke.current) {
                 com.metrolist.music.geras.lyrics.GerasSceneCards(
                     accent = com.metrolist.music.geras.lyrics.LocalGerasLyricsColors.current?.accent ?: androidx.compose.material3.MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 10.dp),

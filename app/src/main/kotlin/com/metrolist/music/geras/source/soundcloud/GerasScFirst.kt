@@ -75,7 +75,7 @@ object GerasScFirst {
         if (ytId != null && substituted.remove(ytId)) matches[ytId] = NONE
     }
 
-    fun isEligible(id: String) = !SoundCloudSource.isScId(id) && !id.startsWith("http") && !id.startsWith("content") && !id.startsWith("file")
+    fun isEligible(id: String) = !id.startsWith("device:") && !SoundCloudSource.isScId(id) && !id.startsWith("http") && !id.startsWith("content") && !id.startsWith("file")
 
     /** Starts matching in the background (used for the next tracks in the queue). */
     fun prefetch(meta: MediaMetadata?) {
@@ -136,8 +136,17 @@ object GerasScFirst {
 
     /** Wraps the app's media source factory: each item decides at prepare time where it plays from. */
     @UnstableApi
-    class Factory(private val delegate: MediaSource.Factory) : MediaSource.Factory by delegate {
+    class Factory(private val delegate: MediaSource.Factory, private val context: Context) : MediaSource.Factory by delegate {
+        private val local by lazy {
+            androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(
+                androidx.media3.datasource.DefaultDataSource.Factory(context),
+            )
+        }
         override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+            if (mediaItem.mediaId.startsWith("device:")) {
+                val uri = com.metrolist.music.geras.audio.deviceAudioUri(context, mediaItem.mediaId)
+                return local.createMediaSource(mediaItem.buildUpon().setUri(uri ?: android.net.Uri.EMPTY).build())
+            }
             val meta = mediaItem.metadata
             // A downloaded or fully cached YouTube copy plays instantly and offline: keep it.
             if (!enabled || meta == null || !isEligible(mediaItem.mediaId) || meta.isEpisode || meta.uploadEntityId != null ||

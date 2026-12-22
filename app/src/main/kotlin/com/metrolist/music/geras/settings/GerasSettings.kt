@@ -1,7 +1,7 @@
 package com.metrolist.music.geras.settings
 
+import com.metrolist.music.geras.ui.gerasPanel
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,7 +64,7 @@ const val GerasSettingsRoute = "settings/geras"
 @Composable
 fun GerasSettings(navController: NavController) {
     val (theme, onThemeChange) = rememberPreference(GerasThemeKey, "MONO")
-    val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.AUTO)
+    val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.ON)
     val (glass, onGlassChange) = rememberPreference(GerasGlassEnabledKey, true)
     val (opacity, onOpacityChange) = rememberPreference(GerasGlassOpacityKey, GerasLensOpacity)
     val (blur, onBlurChange) = rememberPreference(GerasGlassBlurKey, GerasLensBlur)
@@ -150,7 +150,7 @@ com.metrolist.music.geras.ui.GerasSlider(
                                 onValueChange = onBlurChange,
                                 valueRange = 0f..40f,
                                 label = stringResource(R.string.geras_glass_blur),
-                                valueText = String.format(Locale.US, "%.0fpx", blur),
+                                valueText = String.format(Locale.US, "%.0fdp", blur),
                                 enabled = glass,
                                 accent = MaterialTheme.colorScheme.primary,
                                 track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
@@ -232,8 +232,7 @@ fun GerasTopBar(title: String, onBack: () -> Unit) {
             contentAlignment = Alignment.Center,
             modifier = Modifier.gerasBounce(0.9f)
                 .size(44.dp)
-                .clip(RoundedCornerShape(50))
-                .background(scheme.surfaceContainerHigh)
+                .gerasPanel(scheme.surfaceContainerHigh, RoundedCornerShape(50))
                 .clickable(onClick = onBack),
         ) {
             Icon(painterResource(R.drawable.arrow_back), null, tint = scheme.onSurface, modifier = Modifier.size(22.dp))
@@ -244,8 +243,7 @@ fun GerasTopBar(title: String, onBack: () -> Unit) {
             modifier = Modifier
                 .weight(1f)
                 .height(44.dp)
-                .clip(RoundedCornerShape(50))
-                .background(scheme.surfaceContainerHigh),
+                .gerasPanel(scheme.surfaceContainerHigh, RoundedCornerShape(50)),
         ) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = scheme.onSurface)
         }

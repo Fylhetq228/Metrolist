@@ -1,7 +1,7 @@
 package com.metrolist.music.geras.settings
 
-import com.metrolist.music.geras.ui.gerasPanelFill
 
+import com.metrolist.music.geras.ui.gerasPanel
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -95,6 +95,7 @@ fun GerasSettingsHome(navController: NavController, section: String? = null) {
 
     val (crossfade, onCrossfadeChange) = rememberPreference(com.metrolist.music.constants.CrossfadeEnabledKey, false)
     val (crossfadeLen, onCrossfadeLenChange) = rememberPreference(com.metrolist.music.constants.CrossfadeDurationKey, 5f)
+    val (offline, setOffline) = rememberPreference(com.metrolist.music.geras.ui.SmartOfflineKey, false)
     val (smartShuffle, onSmartShuffleChange) = rememberPreference(com.metrolist.music.geras.audio.GerasSmartShuffleKey, true)
     val (normalize, onNormalizeChange) = rememberPreference(com.metrolist.music.constants.AudioNormalizationKey, true)
     val (skipSilence, onSkipSilenceChange) = rememberPreference(com.metrolist.music.constants.SkipSilenceKey, false)
@@ -111,8 +112,8 @@ fun GerasSettingsHome(navController: NavController, section: String? = null) {
 
     Column(
         Modifier
-            .verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.statusBars)
+            .verticalScroll(rememberScrollState())
             .windowInsetsPadding(bottom)
             .padding(horizontal = 16.dp),
     ) {
@@ -128,6 +129,7 @@ fun GerasSettingsHome(navController: NavController, section: String? = null) {
                 onLogout = { confirmLogout = true },
                 onOpen = { navController.navigate(com.metrolist.music.geras.profile.GerasProfileRoute) },
             )
+            QuickBackup()
             Spacer(Modifier.height(6.dp))
             CategoryGroup(stringResource(R.string.geras_grp_sound_play), 1, listOf(
                 Category(R.drawable.equalizer, Color(0xFFE8642A), stringResource(R.string.geras_cat_sound), stringResource(R.string.geras_cat_sound_hint)) { navController.navigate(gerasSettingsSection("sound")) },
@@ -200,6 +202,13 @@ fun GerasSettingsHome(navController: NavController, section: String? = null) {
                 title = stringResource(R.string.geras_cat_playback),
                 items = listOf(
                     Material3SettingsItem(
+                        icon = painterResource(R.drawable.offline),
+                        title = { Text(stringResource(R.string.auto_download_on_like)) },
+                        description = { Text("Wi-Fi  ·  10  ·  " + stringResource(R.string.liked)) },
+                        trailingContent = sw(offline, setOffline),
+                        onClick = { setOffline(!offline) },
+                    ),
+                    Material3SettingsItem(
                         icon = painterResource(R.drawable.cloud),
                         title = { Text(stringResource(R.string.geras_sc_first)) },
                         description = { Text(stringResource(R.string.geras_sc_first_hint)) },
@@ -245,6 +254,11 @@ fun GerasSettingsHome(navController: NavController, section: String? = null) {
             "library" -> GerasSettingsGroup(
                 title = stringResource(R.string.geras_cat_library),
                 items = listOf(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.restore),
+                        title = { Text(stringResource(R.string.backup_restore)) },
+                        onClick = { navController.navigate("settings/backup_restore") },
+                    ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.geras_transfer),
                         title = { Text(stringResource(R.string.geras_transfer_title)) },
@@ -408,8 +422,9 @@ private fun AccountCard(loggedIn: Boolean, name: String, email: String, onLogin:
             Text(
                 if (loggedIn) email.ifBlank { "YouTube Music" } else stringResource(R.string.geras_settings_login_hint),
                 fontSize = 13.sp,
+                lineHeight = 18.sp,
                 color = scheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = if (loggedIn) 2 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -457,8 +472,7 @@ private fun CategoryGroup(title: String, index: Int, rows: List<Category>) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .gerasPanelFill(scheme.surfaceContainer),
+                .gerasPanel(scheme.surfaceContainer.copy(alpha = 0.78f), RoundedCornerShape(24.dp)),
         ) {
             rows.forEachIndexed { i, c ->
                 if (i > 0) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(scheme.onSurface.copy(alpha = 0.07f)))
@@ -473,18 +487,13 @@ private fun CategoryGroup(title: String, index: Int, rows: List<Category>) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            // Black-and-white theme: grey glass tiles with white glyphs instead of colours.
-                            .background(
-                                if (mono) {
-                                    Brush.verticalGradient(listOf(scheme.surfaceContainerHighest, scheme.surfaceContainerHigh))
-                                } else {
-                                    Brush.verticalGradient(listOf(c.color, c.color.copy(alpha = 0.78f)))
-                                },
+                            .size(36.dp)
+                            .gerasPanel(
+                                (if (mono) scheme.onSurface else c.color).copy(alpha = if (mono) .08f else .24f),
+                                RoundedCornerShape(13.dp),
                             ),
                     ) {
-                        Icon(painterResource(c.icon), null, tint = Color.White, modifier = Modifier.size(19.dp))
+                        Icon(painterResource(c.icon), null, tint = scheme.onSurface, modifier = Modifier.size(20.dp))
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -523,5 +532,33 @@ private fun SectionHeader(title: String, onBack: () -> Unit, backLabel: String? 
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
         )
+    }
+}
+
+@Composable
+private fun QuickBackup() {
+    val context = LocalContext.current
+    val model: com.metrolist.music.viewmodels.BackupRestoreViewModel = hiltViewModel()
+    val create = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri -> uri?.let { model.backup(context, it) } }
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(top = 12.dp).fillMaxWidth().gerasBounce()
+            .gerasPanel(scheme.surfaceContainer, RoundedCornerShape(24.dp))
+            .clickable(enabled = !model.backingUp) {
+                val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+                create.launch("Geras_$stamp.backup")
+            }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (model.backingUp) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(painterResource(R.drawable.backup), null, tint = scheme.onSurface, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.action_backup), fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
     }
 }

@@ -1,7 +1,8 @@
 package com.metrolist.music.geras.profile
 
-import com.metrolist.music.geras.ui.gerasPanelFill
 
+import com.metrolist.music.geras.ui.GerasSegments
+import com.metrolist.music.geras.ui.gerasPanel
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -82,13 +83,13 @@ private enum class Period(val label: Int) {
 
 /** Your listening at a glance: time, top artists and tracks for a period, and the year recap. */
 @Composable
-fun GerasProfileScreen(navController: NavController) {
+fun GerasProfileScreen(navController: NavController, wrapped: Boolean = false) {
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current
     val scheme = MaterialTheme.colorScheme
     val name by rememberPreference(AccountNameKey, "")
-    var period by rememberSaveable { mutableStateOf(Period.MONTH) }
-    val from = remember(period) { period.from() }
+    var period by rememberSaveable { mutableStateOf(if (wrapped) Period.YEAR else Period.MONTH) }
+    val from = remember(period) { if (wrapped) LocalDateTime.now().withDayOfYear(1).toLocalDate().atStartOfDay() else period.from() }
     val now = remember(period) { LocalDateTime.now() }
     val playTime by remember(from) { database.getTotalPlayTimeInRange(from, now) }.collectAsState(initial = null)
     val artists by remember(from) { database.mostPlayedArtists(from, limit = 8) }.collectAsState(initial = emptyList())
@@ -103,64 +104,71 @@ fun GerasProfileScreen(navController: NavController) {
                 .verticalScroll(rememberScrollState())
                 .padding(top = 88.dp, bottom = bottom + 24.dp),
         ) {
-            // Header.
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().gerasAppear(0)) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(96.dp)
-                        .gerasRaised(RoundedCornerShape(50), scheme.primary, elevation = 18.dp)
-                        .background(Brush.verticalGradient(listOf(scheme.primary, scheme.primaryContainer))),
+            if (wrapped) {
+                Column(
+                    Modifier.padding(16.dp).fillMaxWidth().gerasAppear()
+                        .gerasPanel(scheme.surfaceContainer, RoundedCornerShape(32.dp))
+                        .background(Brush.linearGradient(listOf(
+                            androidx.compose.ui.graphics.Color(0x553FCCDF),
+                            androidx.compose.ui.graphics.Color(0x334736A7),
+                        ))).padding(24.dp),
                 ) {
-                    if (name.isNotBlank()) {
-                        Text(name.trim().take(1).uppercase(), fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = scheme.onPrimary)
-                    } else {
-                        Icon(painterResource(R.drawable.person), null, tint = scheme.onPrimary, modifier = Modifier.size(44.dp))
+                    Text(stringResource(R.string.geras_wrapped_brand), fontWeight = FontWeight.Bold,
+                        fontSize = 23.sp, color = scheme.onSurface)
+                    Text(now.year.toString(), fontSize = 66.sp, lineHeight = 76.sp,
+                        letterSpacing = (-3).sp, fontWeight = FontWeight.ExtraBold, color = scheme.onSurface)
+                    if (songs.isNotEmpty()) {
+                        Row(
+                            Modifier.padding(top = 14.dp).gerasBounce()
+                                .gerasPanel(scheme.onSurface, RoundedCornerShape(50))
+                                .clickable { playTop(playerConnection, songs, 0) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(R.drawable.play), null, tint = scheme.surface, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.geras_profile_top_tracks), color = scheme.surface)
+                        }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    name.ifBlank { stringResource(R.string.geras_profile_listener) },
-                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp),
-                    color = scheme.onSurface,
-                )
-            }
-
-            // Period switch.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .gerasAppear(1)
-                    .padding(horizontal = 16.dp, vertical = 18.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(50))
-                    .gerasPanelFill(scheme.surfaceContainer)
-                    .padding(4.dp),
-            ) {
-                Period.entries.forEach { p ->
-                    val selected = p == period
-                    val bg by animateColorAsState(if (selected) scheme.surfaceContainerHighest else scheme.surfaceContainer, label = "period")
+            } else {
+                // Header.
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().gerasAppear(0)) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
-                            .gerasBounce(0.93f)
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(bg)
-                            .clickable { period = p },
+                            .size(96.dp)
+                            .gerasRaised(RoundedCornerShape(50), scheme.primary, elevation = 18.dp)
+                            .background(Brush.verticalGradient(listOf(scheme.primary, scheme.primaryContainer))),
                     ) {
-                        Text(stringResource(p.label), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) scheme.onSurface else scheme.onSurfaceVariant)
+                        if (name.isNotBlank()) {
+                            Text(name.trim().take(1).uppercase(), fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = scheme.onPrimary)
+                        } else {
+                            Icon(painterResource(R.drawable.person), null, tint = scheme.onPrimary, modifier = Modifier.size(44.dp))
+                        }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        name.ifBlank { stringResource(R.string.geras_profile_listener) },
+                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp),
+                        color = scheme.onSurface,
+                    )
                 }
-            }
 
+                GerasSegments(
+                    values = Period.entries,
+                    selection = period,
+                    label = { stringResource(it.label) },
+                    modifier = Modifier.gerasAppear(1).padding(horizontal = 16.dp, vertical = 18.dp),
+                ) { period = it }
+
+            }
             // Stat tiles.
             val minutes = ((playTime ?: 0L) / 60_000L).toInt()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.gerasAppear(2).padding(horizontal = 16.dp)) {
                 StatTile(minutes, stringResource(R.string.geras_profile_minutes), Modifier.weight(1f))
                 StatTile(songs.size, stringResource(R.string.geras_profile_tracks), Modifier.weight(1f))
-                StatTile(liked, stringResource(R.string.geras_profile_liked), Modifier.weight(1f))
+                if (!wrapped) StatTile(liked, stringResource(R.string.geras_profile_liked), Modifier.weight(1f))
             }
 
             if (artists.isNotEmpty()) {
@@ -179,7 +187,9 @@ fun GerasProfileScreen(navController: NavController) {
                                 .clickable { navController.navigate("artist/${a.id}") },
                         ) {
                             Box {
-                                Box(Modifier.size(84.dp).clip(RoundedCornerShape(50)).background(scheme.surfaceContainerHigh)) {
+                                Box(Modifier.size(84.dp).gerasPanel(scheme.surfaceContainerHigh, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                                    Text(a.artist.name.take(1).uppercase(), fontWeight = FontWeight.Bold,
+                                        fontSize = 26.sp, color = scheme.onSurfaceVariant)
                                     AsyncImage(a.artist.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 }
                                 Box(
@@ -218,11 +228,11 @@ fun GerasProfileScreen(navController: NavController) {
                     .gerasBounce(0.96f)
                     .gerasRaised(RoundedCornerShape(24.dp), scheme.primaryContainer, elevation = 10.dp)
                     .background(Brush.linearGradient(listOf(scheme.primary.copy(alpha = 0.35f), scheme.primaryContainer)))
-                    .clickable { navController.navigate("wrapped") }
+                    .clickable { navController.navigate(if (wrapped) "wrapped/story" else "wrapped") }
                     .padding(18.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.geras_recap), style = MaterialTheme.typography.displaySmall.copy(fontSize = 22.sp), color = scheme.onPrimaryContainer)
+                    Text(stringResource(if (wrapped) R.string.play else R.string.geras_recap), style = MaterialTheme.typography.displaySmall.copy(fontSize = 22.sp), color = scheme.onPrimaryContainer)
                     Text(stringResource(R.string.geras_recap_hint), fontSize = 13.sp, color = scheme.onPrimaryContainer.copy(alpha = 0.8f))
                 }
                 Icon(painterResource(R.drawable.navigate_next), null, tint = scheme.onPrimaryContainer)
@@ -239,7 +249,7 @@ fun GerasProfileScreen(navController: NavController) {
                     .padding(vertical = 8.dp, horizontal = 4.dp),
             )
         }
-        GerasTopBar(title = stringResource(R.string.geras_profile_title), onBack = navController::navigateUp)
+        GerasTopBar(title = stringResource(if (wrapped) R.string.geras_recap else R.string.geras_profile_title), onBack = navController::navigateUp)
     }
 }
 
@@ -264,8 +274,7 @@ private fun StatTile(value: Int, label: String, modifier: Modifier) {
     val animated by animateIntAsState(value, tween(900), label = "stat")
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .gerasPanelFill(scheme.surfaceContainer)
+            .gerasPanel(scheme.surfaceContainer.copy(alpha = 0.78f), RoundedCornerShape(20.dp))
             .padding(14.dp),
     ) {
         Text(

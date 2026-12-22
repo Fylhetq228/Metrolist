@@ -1,5 +1,10 @@
 package com.metrolist.music.geras.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import com.metrolist.music.LocalNavController
+import com.metrolist.music.R
+import com.metrolist.music.geras.settings.gerasSettingsSection
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
@@ -52,8 +57,7 @@ fun GerasPill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
         modifier = modifier
             .gerasBounce(0.93f)
             .height(36.dp)
-            .clip(RoundedCornerShape(50))
-            .background(bg)
+            .gerasPanel(bg, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
     ) {
@@ -123,8 +127,7 @@ fun GerasMenuCard(rows: List<GerasMenuRow>, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .gerasPanelFill(scheme.surfaceContainerHigh)
+            .gerasPanel(scheme.surfaceContainerHigh.copy(alpha = 0.78f), RoundedCornerShape(22.dp))
             .animateContentSize(),
     ) {
         rows.forEachIndexed { i, row ->
@@ -139,13 +142,19 @@ fun GerasMenuCard(rows: List<GerasMenuRow>, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (row.onClick != null) Modifier.gerasBounce(.975f) else Modifier)
                     .background(hl)
                     .clickable(interaction, indication = null, enabled = row.onClick != null) { row.onClick?.invoke() }
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
                 row.icon?.let {
                     CompositionLocalProvider(LocalContentColor provides (row.tint ?: scheme.onSurface)) {
-                        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { it() }
+                        Box(
+                            Modifier.size(36.dp)
+                                .gerasPanel((row.tint ?: scheme.onSurface).copy(alpha = .065f), RoundedCornerShape(13.dp))
+                                .padding(7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { it() }
                     }
                     Spacer(Modifier.width(16.dp))
                 }
@@ -162,7 +171,7 @@ fun GerasMenuCard(rows: List<GerasMenuRow>, modifier: Modifier = Modifier) {
                 }
             }
             if (i != rows.lastIndex) {
-                HorizontalDivider(color = scheme.onSurface.copy(alpha = 0.06f), modifier = Modifier.padding(start = if (row.icon != null) 58.dp else 18.dp))
+                HorizontalDivider(color = scheme.onSurface.copy(alpha = 0.06f), modifier = Modifier.padding(start = if (row.icon != null) 70.dp else 18.dp))
             }
         }
     }
@@ -293,5 +302,43 @@ fun GerasProfileButton(imageUrl: String?, onClick: () -> Unit) {
                 modifier = androidx.compose.ui.Modifier.size(24.dp),
             )
         }
+    }
+}
+
+@Composable
+fun GerasNetworkNotice(onRetry: () -> Unit) {
+    val nav = LocalNavController.current
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().padding(16.dp)
+            .gerasPanel(scheme.surfaceContainer, RoundedCornerShape(24.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("YouTube Music · " + stringResource(R.string.geras_proxy_dead),
+            style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            GerasPill(stringResource(R.string.retry), true, onRetry)
+            GerasPill(stringResource(R.string.geras_cat_network), false, { nav.navigate(gerasSettingsSection("network")) })
+        }
+    }
+}
+
+@Composable
+fun GerasActiveFilter(label: String, onRemove: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.gerasBounce().height(36.dp)
+            .gerasPanel(scheme.onSurface, RoundedCornerShape(50))
+            .clickable(onClickLabel = stringResource(R.string.close_chip), onClick = onRemove)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(
+            androidx.compose.ui.res.painterResource(R.drawable.close), null,
+            Modifier.size(16.dp), tint = scheme.surface,
+        )
+        Text(label, color = scheme.surface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
     }
 }

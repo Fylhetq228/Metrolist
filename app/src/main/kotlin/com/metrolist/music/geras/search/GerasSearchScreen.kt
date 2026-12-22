@@ -1,7 +1,9 @@
 package com.metrolist.music.geras.search
 
-import com.metrolist.music.geras.ui.gerasPanelFill
 
+import com.metrolist.music.geras.ui.GerasNetworkNotice
+import com.metrolist.music.geras.ui.GerasSegments
+import com.metrolist.music.geras.ui.gerasPanel
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
@@ -219,16 +221,11 @@ fun GerasSearchScreen(viewModel: GerasSearchViewModel = hiltViewModel()) {
             )
             }
             Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(50))
-                    .gerasPanelFill(scheme.surfaceContainer)
-                    .padding(4.dp),
-            ) {
-                Segment(stringResource(R.string.geras_search_online), tab == SearchTab.ONLINE, Modifier.weight(1f)) { viewModel.tab.value = SearchTab.ONLINE }
-                Segment(stringResource(R.string.geras_search_library), tab == SearchTab.LIBRARY, Modifier.weight(1f)) { viewModel.tab.value = SearchTab.LIBRARY }
-            }
+            GerasSegments(
+                values = SearchTab.entries,
+                selection = tab,
+                label = { stringResource(if (it == SearchTab.ONLINE) R.string.geras_search_online else R.string.geras_search_library) },
+            ) { viewModel.tab.value = it }
         }
 
         val bottomPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues()
@@ -267,14 +264,14 @@ private fun SearchField(
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .gerasRaised(RoundedCornerShape(50), scheme.surfaceContainerHigh, elevation = 8.dp)
+            .gerasPanel(scheme.surfaceContainer.copy(alpha = 0.82f), RoundedCornerShape(26.dp))
             .padding(start = 16.dp, end = 6.dp),
     ) {
         Icon(painterResource(R.drawable.search), null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
-                Text(stringResource(R.string.geras_search_hint), color = scheme.onSurfaceVariant, fontSize = 16.sp, maxLines = 1)
+                Text(stringResource(R.string.search), color = scheme.onSurfaceVariant, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             BasicTextField(
                 value = value,
@@ -290,15 +287,19 @@ private fun SearchField(
             )
         }
         if (value.isNotEmpty()) {
-            FieldButton(R.drawable.close) { onValueChange("") }
+            FieldButton(R.drawable.close, R.string.clear) { onValueChange("") }
         }
-        FieldButton(R.drawable.mic, onVoice)
-        FieldButton(R.drawable.graphic_eq, onRecognize)
+        androidx.compose.animation.AnimatedVisibility(visible = value.isEmpty()) {
+            Row(Modifier.gerasPanel(scheme.onSurface.copy(alpha = .045f), RoundedCornerShape(50))) {
+                FieldButton(R.drawable.mic, R.string.geras_voice_prompt, onVoice)
+                FieldButton(R.drawable.graphic_eq, R.string.recognize_music, onRecognize)
+            }
+        }
     }
 }
 
 @Composable
-private fun FieldButton(icon: Int, onClick: () -> Unit) {
+private fun FieldButton(icon: Int, label: Int, onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.gerasBounce(0.95f)
@@ -306,22 +307,7 @@ private fun FieldButton(icon: Int, onClick: () -> Unit) {
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick),
     ) {
-        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun Segment(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier.gerasBounce(0.95f)
-            .height(36.dp)
-            .clip(RoundedCornerShape(50))
-            .background(androidx.compose.animation.animateColorAsState(if (selected) scheme.surfaceContainerHighest else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 500f), label = "seg").value)
-            .clickable(onClick = onClick),
-    ) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (selected) scheme.onSurface else scheme.onSurfaceVariant)
+        Icon(painterResource(icon), stringResource(label), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -332,8 +318,7 @@ private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier.gerasBounce(0.95f)
             .height(34.dp)
-            .clip(RoundedCornerShape(50))
-            .background(androidx.compose.animation.animateColorAsState(if (selected) scheme.primary else scheme.surfaceContainer, androidx.compose.animation.core.spring(stiffness = 500f), label = "chip").value)
+            .gerasPanel(androidx.compose.animation.animateColorAsState(if (selected) scheme.primary else scheme.surfaceContainer, androidx.compose.animation.core.spring(stiffness = 500f), label = "chip").value, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
     ) {
@@ -532,7 +517,7 @@ private fun LinkCard(item: SourceItem, onOpen: () -> Unit, onDismiss: () -> Unit
             Text(stringResource(R.string.geras_link_from_clipboard), fontSize = 12.sp, color = scheme.onPrimaryContainer.copy(alpha = 0.8f))
             Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = scheme.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        FieldButton(R.drawable.close, onDismiss)
+        FieldButton(R.drawable.close, R.string.close, onDismiss)
     }
 }
 
@@ -667,7 +652,11 @@ private fun LazyListScope.onlineContent(
     }
     online.error?.let { err ->
         item(key = "error") {
-            Text(err, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(24.dp))
+            if (err == stringResource(R.string.geras_search_network_error)) {
+                GerasNetworkNotice(viewModel::useOriginalQuery)
+            } else {
+                Text(err, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(24.dp))
+            }
         }
     }
     if (online.loading && online.sections.isEmpty()) {

@@ -1,5 +1,6 @@
 package com.metrolist.music.geras.player
 
+import com.metrolist.music.geras.ui.gerasPanel
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -13,7 +14,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -123,6 +125,7 @@ data class GerasPlayerUi(
     val artistAvatar: String?,
     val isPlaying: Boolean,
     val isBuffering: Boolean,
+    val failed: Boolean,
     val repeatMode: Int,
     val shuffle: Boolean,
     val canSkipPrevious: Boolean,
@@ -187,6 +190,7 @@ fun GerasPlayerContent(
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val player = playerConnection.player
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
     val bottomSheetPageState = LocalBottomSheetPageState.current
@@ -196,6 +200,7 @@ fun GerasPlayerContent(
     val currentSong by playerConnection.currentSong.collectAsStateWithLifecycle(initialValue = null)
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
     val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
+    val playbackError by playerConnection.error.collectAsStateWithLifecycle()
     val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle()
     val shuffle by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
@@ -307,6 +312,7 @@ fun GerasPlayerContent(
         artistAvatar = avatar,
         isPlaying = isPlaying,
         isBuffering = playbackState == Player.STATE_BUFFERING,
+        failed = playbackError != null && playbackState == Player.STATE_IDLE,
         repeatMode = repeatMode,
         shuffle = shuffle,
         canSkipPrevious = canSkipPrevious,
@@ -352,8 +358,14 @@ fun GerasPlayerContent(
                     playerConnection.togglePlayPause()
                 }
             },
-            onPrevious = playerConnection::seekToPrevious,
-            onNext = playerConnection::seekToNext,
+            onPrevious = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                playerConnection.seekToPrevious()
+            },
+            onNext = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                playerConnection.seekToNext()
+            },
             onRepeat = { player.toggleRepeatMode() },
             onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
             onLike = playerConnection::toggleLike,
@@ -429,6 +441,8 @@ fun GerasPlayerLayout(
     modifier: Modifier = Modifier,
     clip: @Composable () -> Unit = {},
 ) {
+    var karaoke by remember(ui.showLyrics) { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(karaoke) { karaoke = false }
     var scrubPosition by remember { mutableStateOf<Long?>(null) }
 
     // Everything behind the controls is recorded once, so every control can be real liquid glass
@@ -460,7 +474,16 @@ fun GerasPlayerLayout(
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal))
                 .padding(horizontal = 20.dp),
         ) {
-            TopBar(colors, ui, actions)
+            if (karaoke) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ui.current?.title.orEmpty(), Modifier.weight(1f), color = colors.content,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                    RoundIcon(if (ui.isPlaying) R.drawable.pause else R.drawable.play, colors.content, actions.onPlayPause)
+                    RoundIcon(R.drawable.close, colors.content, { karaoke = false })
+                }
+            } else {
+                TopBar(colors, ui, actions)
+            }
 
             Spacer(Modifier.height(16.dp))
 
@@ -477,7 +500,7 @@ fun GerasPlayerLayout(
                 }
                 // Like Apple Music: the artwork sinks back a little while paused.
                 val pausedScale by animateFloatAsState(
-                    if (ui.isPlaying || ui.isBuffering) 1f else 0.86f,
+                    if (ui.isPlaying || ui.isBuffering) 1f else 0.91f,
                     spring(dampingRatio = 0.55f, stiffness = 260f),
                     label = "coverPaused",
                 )
@@ -490,10 +513,13 @@ fun GerasPlayerLayout(
                     label = "coverLyricsClip",
                 ) { target ->
                     if (target == 1) {
-                        lyrics()
+                        androidx.compose.runtime.CompositionLocalProvider(LocalKaraoke provides karaoke) {
+                            lyrics()
+                        }
                     } else if (target == 2) {
                         clip()
                     } else {
+                        val pulse = rememberCoverPulse(ui.isPlaying && sheetProgress() > .95f)
                         GerasCover(
                             current = ui.current,
                             previous = ui.previous,
@@ -513,63 +539,95 @@ fun GerasPlayerLayout(
                                 .graphicsLayer {
                                     // Grows out of the mini player while the sheet is dragged up.
                                     val eased = FastOutSlowInEasing.transform(sheetProgress().coerceIn(0f, 1f))
-                                    val scale = (0.35f + 0.65f * eased) * pausedScale
+                                    val scale = (0.35f + 0.65f * eased) * pausedScale * (1f + .022f * pulse.value)
                                     scaleX = scale
                                     scaleY = scale
-                                    transformOrigin = TransformOrigin(0.1f, 1f)
+                                    transformOrigin = TransformOrigin(0.1f + 0.4f * eased, 1f - 0.5f * eased)
                                 },
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            androidx.compose.animation.AnimatedVisibility(visible = !karaoke) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(20.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // With lyrics open the big cover is gone: a small one sits by the title.
-                androidx.compose.animation.AnimatedVisibility(ui.showLyrics) {
-                    AsyncImage(
-                        model = ui.current?.thumbnailUrl,
-                        contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.padding(end = 12.dp).size(48.dp).clip(RoundedCornerShape(12.dp)),
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // With lyrics open the big cover is gone: a small one sits by the title.
+                        androidx.compose.animation.AnimatedVisibility(ui.showLyrics) {
+                            AsyncImage(
+                                model = ui.current?.thumbnailUrl,
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.padding(end = 12.dp).size(48.dp).clip(RoundedCornerShape(12.dp)),
+                            )
+                        }
+                        Box(Modifier.weight(1f)) { TitleBlock(ui.current, ui.artistAvatar, colors, actions.onArtist) }
+                        Spacer(Modifier.width(10.dp))
+                        if (ui.showLyrics) {
+                            RoundIcon(R.drawable.fullscreen, colors.content, { karaoke = true })
+                        }
+                        RoundIcon(
+                            icon = if (ui.liked) R.drawable.favorite else R.drawable.favorite_border,
+                            tint = if (ui.liked) Color(0xFFFF749D) else colors.content,
+                            onClick = actions.onLike,
+                            modifier = Modifier.gerasPop(ui.liked)
+                                .gerasLensGlass(com.metrolist.music.geras.ui.GerasGlass.LocalPlayerBackdrop.current, RoundedCornerShape(50), colors.content),
+                        )
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    GerasSeekBar(
+                        positionProvider = positionProvider,
+                        durationProvider = durationProvider,
+                        onSeek = actions.onSeek,
+                        enabled = ui.interactive,
+                        colors = colors,
+                        onScrub = { scrubPosition = it },
+                        loopA = ui.loopA,
+                        loopB = ui.loopB,
                     )
+                    if (ui.failed) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .gerasLensGlass(com.metrolist.music.geras.ui.GerasGlass.LocalPlayerBackdrop.current, RoundedCornerShape(18.dp), colors.content)
+                                .padding(start = 14.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PlaybackCheck(ui.current?.id, colors.content, Modifier.weight(1f))
+                            Text(
+                                stringResource(R.string.retry),
+                                Modifier.gerasBounce().clip(RoundedCornerShape(50)).clickable(onClick = actions.onPlayPause)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                fontWeight = FontWeight.Bold, color = colors.accent, fontSize = 13.sp,
+                            )
+                        }
+                    } else {
+                        GerasTimeRow(
+                            positionProvider = positionProvider,
+                            durationProvider = durationProvider,
+                            scrubPosition = scrubPosition,
+                            next = ui.next,
+                            colors = colors,
+                            onNextClick = actions.onQueue,
+                            loopActive = ui.loopA != null,
+                            onClearLoop = actions.onClearLoop,
+                        )
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                    ControlsCard(ui, colors, actions)
+
+                    Spacer(Modifier.height(14.dp))
+
+                    BottomBar(ui, colors, actions)
+
+                    Spacer(Modifier.height(10.dp))
                 }
-                Box(Modifier.weight(1f)) { TitleBlock(ui.current, ui.artistAvatar, colors, actions.onArtist, start = ui.showLyrics) }
             }
-
-            Spacer(Modifier.height(14.dp))
-
-            GerasSeekBar(
-                positionProvider = positionProvider,
-                durationProvider = durationProvider,
-                onSeek = actions.onSeek,
-                enabled = ui.interactive,
-                colors = colors,
-                onScrub = { scrubPosition = it },
-                loopA = ui.loopA,
-                loopB = ui.loopB,
-            )
-            GerasTimeRow(
-                positionProvider = positionProvider,
-                durationProvider = durationProvider,
-                scrubPosition = scrubPosition,
-                next = ui.next,
-                colors = colors,
-                onNextClick = actions.onQueue,
-                loopActive = ui.loopA != null,
-                onClearLoop = actions.onClearLoop,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            ControlsCard(ui, colors, actions)
-
-            Spacer(Modifier.height(14.dp))
-
-            BottomBar(ui, colors, actions)
-
-            Spacer(Modifier.height(10.dp))
         }
         }
     }
@@ -608,7 +666,17 @@ private fun RoundIcon(
     ) {
         Icon(
             painter = painterResource(icon),
-            contentDescription = null,
+            contentDescription = when (icon) {
+                R.drawable.favorite, R.drawable.favorite_border -> stringResource(R.string.like)
+                R.drawable.skip_previous -> stringResource(R.string.previous)
+                R.drawable.skip_next -> stringResource(R.string.next)
+                R.drawable.shuffle -> stringResource(R.string.shuffle)
+                R.drawable.fullscreen -> stringResource(R.string.lyrics_animation_karaoke)
+                R.drawable.close -> stringResource(R.string.close)
+                R.drawable.play -> stringResource(R.string.play)
+                R.drawable.pause -> stringResource(R.string.pause)
+                else -> null
+            },
             tint = if (enabled) tint else tint.copy(alpha = 0.35f),
             modifier = Modifier.size(iconSize),
         )
@@ -653,17 +721,20 @@ private fun TopBar(colors: GerasPlayerColors, ui: GerasPlayerUi, actions: GerasP
                     .clickable(onClick = actions.onSearch)
                     .padding(start = 14.dp, end = 4.dp),
             ) {
-                Icon(painterResource(R.drawable.search), null, tint = colors.content, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.search), color = colors.contentMuted, fontSize = 14.sp)
+                Icon(painterResource(R.drawable.search), stringResource(R.string.search), tint = colors.content, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.size(1.dp, 16.dp).background(colors.contentMuted.copy(alpha = 0.35f)))
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.gerasBounce(0.9f)
                     .fillMaxHeight()
                     .clickable(onClick = actions.onQueue)
-                    .padding(start = 4.dp, end = 10.dp),
+                    .padding(start = 6.dp, end = 10.dp),
             ) {
+                Icon(painterResource(R.drawable.list), stringResource(R.string.geras_queue_title),
+                    tint = colors.content, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -725,11 +796,9 @@ private fun TitleBlock(
     avatar: String?,
     colors: GerasPlayerColors,
     onArtistClick: (String) -> Unit,
-    /** Next to the small cover (lyrics open) the title reads from the left, like Apple Music. */
-    start: Boolean = false,
 ) {
     val artistId = mediaMetadata?.artists?.firstOrNull()?.id
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (start) Alignment.Start else Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
         AnimatedContent(
             targetState = mediaMetadata?.title.orEmpty(),
             transitionSpec = { com.metrolist.music.geras.ui.GerasTextSwap },
@@ -739,13 +808,12 @@ private fun TitleBlock(
                 text = title,
                 color = colors.content,
                 fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-                textAlign = if (start) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .basicMarquee(initialDelayMillis = 2500, velocity = 30.dp),
+                lineHeight = 25.sp,
+                letterSpacing = (-0.55).sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -756,13 +824,8 @@ private fun TitleBlock(
                 .clickable(enabled = artistId != null) { artistId?.let(onArtistClick) }
                 .padding(end = 8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.surface),
-            ) {
-                if (avatar != null) {
+            if (!avatar.isNullOrBlank()) {
+                Box(Modifier.size(24.dp).clip(RoundedCornerShape(50)).background(colors.surface)) {
                     AsyncImage(
                         model = avatar,
                         contentDescription = null,
@@ -770,10 +833,11 @@ private fun TitleBlock(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+                Spacer(Modifier.width(8.dp))
             }
-            Spacer(Modifier.width(8.dp))
             Text(
-                text = mediaMetadata?.artists?.joinToString { it.name }.orEmpty(),
+                text = mediaMetadata?.artists?.joinToString { it.name }.orEmpty()
+                    .ifBlank { stringResource(R.string.widget_recognizer_unknown_artist) },
                 color = colors.contentMuted,
                 fontSize = 15.sp,
                 maxLines = 1,
@@ -790,7 +854,7 @@ private fun ControlsCard(ui: GerasPlayerUi, colors: GerasPlayerColors, actions: 
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .gerasLensGlass(com.metrolist.music.geras.ui.GerasGlass.LocalPlayerBackdrop.current, RoundedCornerShape(30.dp), colors.content)
+            .gerasLensGlass(com.metrolist.music.geras.ui.GerasGlass.LocalPlayerBackdrop.current, RoundedCornerShape(50), colors.content, tintAlpha = 0.095f)
             .padding(vertical = 12.dp, horizontal = 8.dp),
     ) {
         RoundIcon(
@@ -804,6 +868,11 @@ private fun ControlsCard(ui: GerasPlayerUi, colors: GerasPlayerColors, actions: 
             size = 52.dp, iconSize = 30.dp, enabled = ui.interactive && ui.canSkipPrevious,
         )
 
+        val playRoundness by animateFloatAsState(
+            if (ui.isPlaying) 36f else 50f,
+            spring(dampingRatio = 0.68f, stiffness = 440f),
+            label = "playRadius",
+        )
         val playScale by animateFloatAsState(if (ui.isPlaying) 1f else 0.94f, spring(dampingRatio = 0.45f, stiffness = 420f), label = "playScale")
         Box(
             contentAlignment = Alignment.Center,
@@ -813,7 +882,7 @@ private fun ControlsCard(ui: GerasPlayerUi, colors: GerasPlayerColors, actions: 
                     scaleX = playScale
                     scaleY = playScale
                 }
-                .gerasRaised(RoundedCornerShape(50), colors.content, elevation = 8.dp)
+                .gerasRaised(RoundedCornerShape(playRoundness.toInt().coerceIn(30, 50)), colors.content, elevation = 8.dp)
                 .clickable(enabled = ui.interactive, onClick = actions.onPlayPause),
         ) {
             AnimatedContent(
@@ -823,7 +892,7 @@ private fun ControlsCard(ui: GerasPlayerUi, colors: GerasPlayerColors, actions: 
             ) { playing ->
                 Icon(
                     painter = painterResource(if (playing) R.drawable.pause else R.drawable.play),
-                    contentDescription = null,
+                    contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
                     tint = colors.background,
                     modifier = Modifier.size(34.dp),
                 )
@@ -857,12 +926,6 @@ private fun BottomBar(ui: GerasPlayerUi, colors: GerasPlayerColors, actions: Ger
         modifier = Modifier.fillMaxWidth(),
     ) {
         Capsule(colors) {
-            RoundIcon(
-                icon = if (ui.liked) R.drawable.favorite else R.drawable.favorite_border,
-                tint = colors.content,
-                onClick = actions.onLike,
-                modifier = Modifier.gerasPop(ui.liked),
-            )
             DownloadButton(ui.download, ui.downloadPercent, colors, actions.onDownload)
         }
         Spacer(Modifier.weight(1f))
@@ -940,8 +1003,7 @@ private fun SpeedChip(speed: Float, colors: GerasPlayerColors, onClick: () -> Un
         modifier = Modifier.gerasBounce(0.9f)
             .padding(start = 2.dp, end = 4.dp)
             .height(32.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (changed) colors.accent else colors.content.copy(alpha = 0.08f))
+            .gerasPanel(if (changed) colors.accent else colors.content.copy(alpha = 0.08f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
     ) {
@@ -1063,8 +1125,7 @@ private fun SleepButton(leftMs: Long?, colors: GerasPlayerColors, onClick: () ->
         modifier = Modifier
             .gerasBounce(0.9f)
             .height(44.dp)
-            .clip(RoundedCornerShape(50))
-            .background(bg)
+            .gerasPanel(bg, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp)
             .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f)),
@@ -1082,4 +1143,44 @@ private fun SleepButton(leftMs: Long?, colors: GerasPlayerColors, onClick: () ->
             )
         }
     }
+}
+
+internal val LocalKaraoke = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+@Composable
+private fun rememberCoverPulse(active: Boolean): androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+    val pulse = remember { androidx.compose.animation.core.Animatable(0f) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(active, lifecycle) {
+        pulse.snapTo(0f)
+        if (!active) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            val audio = com.metrolist.music.geras.audio.GerasPulse
+            var previous = 0L
+            while (true) {
+                val kick = audio.kickAtNanos
+                if (kick != previous && System.nanoTime() - kick - audio.OUTPUT_LATENCY_NS in 0L..120_000_000L) {
+                    previous = kick
+                    pulse.snapTo(audio.kickStrength.coerceIn(0f, 1f))
+                    pulse.animateTo(0f, tween(170))
+                }
+                delay(40)
+            }
+        }
+    }
+    return pulse
+}
+
+@Composable
+private fun PlaybackCheck(id: String?, color: Color, modifier: Modifier) {
+    var result by remember(id) { mutableStateOf<Map<String, Long?>?>(null) }
+    LaunchedEffect(id) { result = com.metrolist.music.geras.net.GerasDpi.check() }
+    val ctx = LocalContext.current
+    fun latency(ms: Long?) = if (ms == null) ctx.getString(R.string.geras_proxy_dead)
+        else ctx.getString(R.string.geras_proxy_ms, ms)
+    val status = result?.let {
+        ctx.getString(R.string.geras_proxy_result, latency(it["yt"]), latency(it["sc"]))
+    } ?: stringResource(R.string.geras_proxy_checking)
+    Text(stringResource(R.string.error_no_stream) + "\n" + status, modifier.padding(vertical = 6.dp),
+        color = color, fontSize = 12.sp, lineHeight = 16.sp)
 }

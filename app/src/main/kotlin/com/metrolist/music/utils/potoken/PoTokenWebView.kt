@@ -455,6 +455,7 @@ class PoTokenWebView private constructor(
         private const val GENERATE_TIMEOUT_MS = 15_000L
 
         private val httpClient = OkHttpClient.Builder()
+            .apply { if (YouTube.proxy == null) com.metrolist.innertube.GerasTransport.configure(this) }
             .proxy(YouTube.proxy)
             .build()
 

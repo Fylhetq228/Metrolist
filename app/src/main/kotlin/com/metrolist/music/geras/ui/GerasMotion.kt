@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -28,6 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -38,8 +43,8 @@ import kotlinx.coroutines.launch
 
 /** Springs tuned to feel like iOS: quick press, soft overshooting release. */
 object GerasSprings {
-    val press = spring<Float>(dampingRatio = 1f, stiffness = 1500f)
-    val release = spring<Float>(dampingRatio = 0.42f, stiffness = 420f)
+    val press = spring<Float>(dampingRatio = 1f, stiffness = 1850f)
+    val release = spring<Float>(dampingRatio = 0.59f, stiffness = 520f)
     val bouncy = spring<Float>(dampingRatio = 0.55f, stiffness = 500f)
     val smooth = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
 }
@@ -51,6 +56,7 @@ object GerasSprings {
  */
 fun Modifier.gerasBounce(pressedScale: Float = 0.94f, dim: Boolean = true): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
+    var focus by remember { mutableStateOf(androidx.compose.ui.graphics.TransformOrigin.Center) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = if (pressed) GerasSprings.press else GerasSprings.release,
@@ -58,17 +64,38 @@ fun Modifier.gerasBounce(pressedScale: Float = 0.94f, dim: Boolean = true): Modi
     )
     this
         .graphicsLayer {
+            transformOrigin = focus
             scaleX = scale
-            scaleY = scale
-            if (dim) alpha = 1f - (1f - scale) * 2.2f
+            scaleY = 1f + (scale - 1f) * 0.82f
+            if (dim) alpha = (1f - (1f - scale) * .55f).coerceIn(0f, 1f)
+        }
+        .drawWithCache {
+            val center = Offset(size.width * focus.pivotFractionX, size.height * focus.pivotFractionY)
+            val radius = (size.minDimension * .47f).coerceAtLeast(1f)
+            val reflection by lazy(LazyThreadSafetyMode.NONE) {
+                Brush.radialGradient(listOf(Color(0x35DDF5FF), Color.Transparent), center, radius)
+            }
+            onDrawWithContent {
+                drawContent()
+                if (dim && scale < 1f) {
+                    val intensity = ((1f - scale) / (1f - pressedScale).coerceAtLeast(.02f)).coerceIn(0f, 1f)
+                    drawCircle(reflection, radius, center, alpha = intensity)
+                }
+            }
         }
         .pointerInput(Unit) {
             awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                focus = androidx.compose.ui.graphics.TransformOrigin(
+                    0.25f + 0.5f * (down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                    0.25f + 0.5f * (down.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+                )
                 pressed = true
-                // Final pass sees whether a scroll took over the gesture.
-                waitForUpOrCancellation(PointerEventPass.Final)
-                pressed = false
+                try {
+                    waitForUpOrCancellation(PointerEventPass.Final)
+                } finally {
+                    pressed = false
+                }
             }
         }
 }
@@ -105,13 +132,17 @@ object GerasTransitions {
     private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
         initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes
 
-    // Fixed-length iOS curve: fast start, long soft landing, and it really ends (a soft spring
-    // crawled the last pixels for a long time and looked unfinished when switching quickly).
-    private val slide = tween<androidx.compose.ui.unit.IntOffset>(400, easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f))
+    private val slide = spring(
+        dampingRatio = 0.93f,
+        stiffness = 480f,
+        visibilityThreshold = androidx.compose.ui.unit.IntOffset(2, 2),
+    )
 
     val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         if (isTabSwitch()) {
-            fadeIn(tween(260, delayMillis = 40)) + scaleIn(spring(dampingRatio = 0.85f, stiffness = 300f), initialScale = 0.965f)
+            fadeIn(tween(190, delayMillis = 45)) +
+                slideInVertically(slide) { it / 34 } +
+                scaleIn(GerasSprings.smooth, initialScale = 0.972f)
         } else {
             // iOS push: the new screen slides in over the whole width.
             slideInHorizontally(slide) { it } + fadeIn(tween(160, delayMillis = 40))
@@ -131,7 +162,9 @@ object GerasTransitions {
 
     val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         if (isTabSwitch()) {
-            fadeIn(tween(260, delayMillis = 40)) + scaleIn(spring(dampingRatio = 0.85f, stiffness = 300f), initialScale = 0.965f)
+            fadeIn(tween(190, delayMillis = 45)) +
+                slideInVertically(slide) { it / 34 } +
+                scaleIn(GerasSprings.smooth, initialScale = 0.972f)
         } else {
             slideInHorizontally(slide) { -it / 4 } + fadeIn(tween(220, delayMillis = 60))
         }

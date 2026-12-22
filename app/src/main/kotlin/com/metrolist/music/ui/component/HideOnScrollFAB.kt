@@ -5,6 +5,7 @@
 
 package com.metrolist.music.ui.component
 
+import com.metrolist.music.geras.ui.gerasFloatingAction
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -62,9 +63,9 @@ fun BoxScope.HideOnScrollFAB(
                 SmallFloatingActionButton(
                     onClick = onRecognitionClick,
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(40.dp).gerasFloatingAction()
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.mic),
@@ -77,9 +78,9 @@ fun BoxScope.HideOnScrollFAB(
             FloatingActionButton(
                 onClick = onClick,
                 shape = androidx.compose.foundation.shape.CircleShape,
-                containerColor = MaterialTheme.colorScheme.onSurface,
-                contentColor = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.gerasBounce(0.9f),
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.gerasBounce(0.9f).gerasFloatingAction(),
             ) {
                 Icon(
                     painter = painterResource(icon),
