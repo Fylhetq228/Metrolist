@@ -5,6 +5,12 @@
 package com.metrolist.music.ui.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import com.metrolist.music.geras.ui.GlassCard
+import com.metrolist.music.geras.ui.gerasBounce
+import com.metrolist.music.geras.ui.gerasPanel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,11 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.music.R
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ElevatedCard
 import com.metrolist.music.geras.ui.GlassFilledTonalButton as FilledTonalButton
 import com.metrolist.music.geras.ui.GlassButton as Button
 import androidx.compose.animation.AnimatedVisibility
@@ -249,32 +251,32 @@ fun SleepTimerDialog(
         }
 
         item {
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SegmentedButton(
-                    selected = selectedRepeat == "daily",
-                    onClick = { selectedRepeat = "daily" },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                    label = { Text(stringResource(R.string.sleep_timer_daily)) },
-                )
-                SegmentedButton(
-                    selected = selectedRepeat == "weekdays_weekends",
-                    onClick = {
-                        selectedRepeat = "weekdays_weekends"
-                        if (!weekdaysEnabled && !weekendsEnabled) weekdaysEnabled = true
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                    label = { Text(stringResource(R.string.sleep_timer_weekdays_weekends)) },
-                )
-                SegmentedButton(
-                    selected = selectedRepeat == "custom",
-                    onClick = { selectedRepeat = "custom" },
-                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                    label = { Text(stringResource(R.string.sleep_timer_custom)) },
-                )
+                listOf(
+                    "daily" to R.string.sleep_timer_daily,
+                    "weekdays_weekends" to R.string.sleep_timer_weekdays_weekends,
+                    "custom" to R.string.sleep_timer_custom,
+                ).forEach { (mode, label) ->
+                    val selected = selectedRepeat == mode
+                    Row(
+                        Modifier.fillMaxWidth().gerasBounce()
+                            .gerasPanel(
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = if (selected) .15f else .03f),
+                                MaterialTheme.shapes.extraLarge,
+                            )
+                            .selectable(selected, role = Role.RadioButton) {
+                                selectedRepeat = mode
+                                if (mode == "weekdays_weekends" && !weekdaysEnabled && !weekendsEnabled) weekdaysEnabled = true
+                            }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(label), Modifier.weight(1f))
+                        if (selected) Icon(painterResource(R.drawable.check), null, Modifier.size(20.dp))
+                    }
+                }
             }
         }
 
@@ -294,7 +296,7 @@ fun SleepTimerDialog(
                     ),
                 ) + fadeOut(),
             ) {
-                ElevatedCard(
+                GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -325,7 +327,7 @@ fun SleepTimerDialog(
                     ),
                 ) + fadeOut(),
             ) {
-                ElevatedCard(
+                GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -440,7 +442,7 @@ fun SleepTimerDialog(
                     ),
                 ) + fadeOut(),
             ) {
-                ElevatedCard(
+                GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -525,7 +527,7 @@ fun SleepTimerDialog(
                 ) {
                     Text(stringResource(android.R.string.cancel))
                 }
-                androidx.compose.material3.Button(
+                Button(
                     onClick = {
                             val (finalRepeat, finalDayTimes) =
                                 when (selectedRepeat) {

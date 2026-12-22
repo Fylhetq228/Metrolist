@@ -53,15 +53,25 @@ class SleepTimer(
         stopAfterCurrentSong: Boolean,
         fadeOut: Boolean,
     ) {
+        pauseWhenSongEnd = minute == -1
+        stopAfterCurrentSongOnTimeout = !pauseWhenSongEnd && stopAfterCurrentSong
+        triggerTime = if (pauseWhenSongEnd) -1L else System.currentTimeMillis() + minute.minutes.inWholeMilliseconds
+        updateFadeOut(fadeOut)
+    }
+
+    fun extendByMinutes(minutes: Int) {
+        if (triggerTime == -1L || minutes <= 0) return
+        triggerTime += minutes.minutes.inWholeMilliseconds
+        updateVolumeMultiplier(1f)
+    }
+
+    fun updateFadeOut(enabled: Boolean) {
+        if (!isActive) return
         sleepTimerJob?.cancel()
         sleepTimerJob = null
         updateVolumeMultiplier(1f)
-        fadeOutEnabled = fadeOut
-
-        if (minute == -1) {
-            pauseWhenSongEnd = true
-            stopAfterCurrentSongOnTimeout = false
-            triggerTime = -1L
+        fadeOutEnabled = enabled
+        if (pauseWhenSongEnd) {
             if (fadeOutEnabled) {
                 sleepTimerJob =
                     scope.launch {
@@ -72,9 +82,6 @@ class SleepTimer(
                     }
             }
         } else {
-            pauseWhenSongEnd = false
-            stopAfterCurrentSongOnTimeout = stopAfterCurrentSong
-            triggerTime = System.currentTimeMillis() + minute.minutes.inWholeMilliseconds
             sleepTimerJob =
                 scope.launch {
                     while (this@SleepTimer.isActive) {

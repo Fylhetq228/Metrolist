@@ -248,6 +248,7 @@ object GerasAudio {
             reverb = fx.reverb.coerceIn(0f, 1f),
             eightD = fx.eightD.coerceIn(0f, 1f),
             bass = fx.bass.coerceIn(0f, 1f),
+            muffle = fx.muffle.coerceIn(0f, 1f),
         )
         if (_rememberPerTrack.value && currentTrackId != null) {
             prefs.edit().putString("track_$currentTrackId", json.encodeToString(SpeedFx.serializer(), clean)).apply()
@@ -321,7 +322,13 @@ object GerasAudio {
     }
 
     fun deleteCustomPreset(id: String) {
-        store = store.copy(custom = store.custom.filterNot { it.id == id })
+        if (store.custom.none { it.id == id }) return
+        fun EqProfile.detach() = if (presetId == id) copy(presetId = EqPresets.CUSTOM) else this
+        store = store.copy(
+            custom = store.custom.filterNot { it.id == id },
+            speaker = store.speaker.detach(),
+            headphones = store.headphones.detach(),
+        )
         saveEq()
     }
 

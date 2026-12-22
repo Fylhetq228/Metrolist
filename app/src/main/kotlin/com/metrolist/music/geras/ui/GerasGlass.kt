@@ -81,7 +81,9 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -125,18 +127,7 @@ fun Modifier.gerasLensGlass(
     val enabled by rememberPreference(GerasGlassEnabledKey, true)
     if (!enabled) return gerasRaised(shape, tint.copy(alpha = .16f), elevation = 0.dp)
     if (backdrop == null || !GerasGlass.lensSupported) return gerasRaised(shape, tint.copy(alpha = tintAlpha + 0.03f), elevation = 0.dp)
-    return this.opticalEdge(shape).drawBackdrop(
-        backdrop = backdrop,
-        shape = { shape },
-        effects = {
-            vibrancy()
-            blur(3.2.dp.toPx())
-            lens(refraction.toPx(), depth.toPx() * 1.15f)
-        },
-        highlight = { com.kyant.backdrop.highlight.Highlight.Default },
-        shadow = { com.kyant.backdrop.shadow.Shadow.Default },
-        onDrawSurface = { drawRect(tint.copy(alpha = tintAlpha)) },
-    )
+    return refractiveGlass(backdrop, shape, tint.copy(alpha = tintAlpha), 1.4.dp, refraction, depth)
 }
 
 /** Marks the content that glass surfaces see through. Applied to the main content in MainActivity. */
@@ -146,32 +137,15 @@ fun Modifier.gerasGlassSource(): Modifier {
     return hazeSource(GerasGlass.state).then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
 }
 
-/**
- * Real liquid glass on Android 13+: the content behind is bent by a lens at the edges (not just
- * blurred), colours are lifted, a specular rim catches the light and a soft shadow lifts the
- * surface. Returns null when it cannot be drawn here, so callers fall back to blurred glass.
- */
 @Composable
-private fun Modifier.liquidGlassOrNull(shape: Shape, tint: Color, enabled: Boolean, opacity: Float, blurRadius: Dp): Modifier? {
-    val backdrop = GerasGlass.LocalBackdrop.current ?: return null
-    if (!enabled || !GerasGlass.lensSupported) return null
-    return this.opticalEdge(shape).drawBackdrop(
-        backdrop = backdrop,
-        shape = { shape },
-        effects = {
-            vibrancy()
-            if (blurRadius > 0.dp) blur(blurRadius.toPx())
-            lens(16.dp.toPx(), 28.dp.toPx())
-        },
-        highlight = { com.kyant.backdrop.highlight.Highlight.Default },
-        shadow = { com.kyant.backdrop.shadow.Shadow.Default },
-        onDrawSurface = { drawRect(tint.copy(alpha = opacity)) },
-    )
-}
-
-/** The highlight tracks a finger without consuming drags, taps or long presses. */
-@Composable
-private fun Modifier.opticalEdge(shape: Shape): Modifier {
+private fun Modifier.refractiveGlass(
+    backdrop: LayerBackdrop,
+    shape: Shape,
+    tint: Color,
+    blurRadius: Dp,
+    bevel: Dp,
+    depth: Dp,
+): Modifier {
     var touching by remember { mutableStateOf(false) }
     var lastPoint by remember { mutableStateOf(Offset.Zero) }
     val intensity by animateFloatAsState(
@@ -196,7 +170,7 @@ private fun Modifier.opticalEdge(shape: Shape): Modifier {
         }
     }.drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
-        val rim = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())
+        val rim = androidx.compose.ui.graphics.drawscope.Stroke(.85.dp.toPx())
         val glints = Brush.linearGradient(
             0f to Color(0xB5FFFFFF), .18f to Color(0x21D8EDFF),
             .4f to Color(0x06FFFFFF), .75f to Color(0x12FFFFFF), 1f to Color(0x81DAEFFF),
@@ -212,12 +186,40 @@ private fun Modifier.opticalEdge(shape: Shape): Modifier {
                 drawOutline(outline, glow, alpha = .78f * intensity, style = rim)
             }
         }
-    }
+    }.drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            vibrancy()
+            if (blurRadius > 0.dp) blur(blurRadius.toPx())
+            // Keep a clear centre even on compact transport buttons.
+            val thickness = size.minDimension
+            lens(
+                refractionHeight = (bevel.toPx() * (1f + .16f * intensity)).coerceAtMost(thickness * .46f),
+                refractionAmount = (depth.toPx() * (1f + .22f * intensity)).coerceAtMost(thickness * .84f),
+                depthEffect = true,
+                chromaticAberration = thickness >= 48.dp.toPx(),
+            )
+        },
+        highlight = { Highlight(width = 1.15.dp, blurRadius = .65.dp) },
+        onDrawSurface = {
+            drawRect(tint)
+            drawRect(glassSheen)
+        },
+    )
 }
 
-/** Glass defaults: dark tint so the bars match the dark app, still see-through, bright lens rim. */
-const val GerasLensOpacity = 0.44f
-const val GerasLensBlur = 6f
+private val glassSheen = Brush.verticalGradient(
+    0f to Color(0x38FFFFFF),
+    .085f to Color(0x0FFFFFFF),
+    .42f to Color.Transparent,
+    .83f to Color(0x10000814),
+    .96f to Color(0x125DBFFF),
+    1f to Color(0x32DFF4FF),
+)
+
+val GerasLensOpacity = if (GerasGlass.lensSupported) 0.32f else 0.44f
+val GerasLensBlur = if (GerasGlass.lensSupported) 2.5f else 6f
 
 /**
  * "Liquid glass", lens variant: the backdrop is only slightly blurred and lightly tinted, so
@@ -235,8 +237,21 @@ fun Modifier.gerasGlass(
     val enabled by rememberPreference(GerasGlassEnabledKey, true)
     val opacity by rememberPreference(GerasGlassOpacityKey, GerasLensOpacity)
     val blur by rememberPreference(GerasGlassBlurKey, GerasLensBlur)
-    val radius = if (protectText) (blur * 1.65f).coerceAtMost(40f) else blur
-    if (lens) liquidGlassOrNull(shape, tint, enabled, opacity, radius.dp)?.let { return it }
+    val radius = if (protectText) (blur * 2.2f).coerceAtMost(40f) else blur
+    val backdrop = GerasGlass.LocalBackdrop.current
+    if (lens && enabled && GerasGlass.lensSupported && backdrop != null) {
+        val glass = refractiveGlass(backdrop, shape, tint.copy(alpha = opacity), radius.dp, 23.dp, 34.dp)
+        if (!protectText) return glass
+        return glass.background(
+            Brush.verticalGradient(
+                0f to Color.Transparent,
+                .24f to tint.copy(alpha = .32f),
+                .76f to tint.copy(alpha = .32f),
+                1f to Color.Transparent,
+            ),
+            shape,
+        )
+    }
     return this
         .shadow(elevation = 18.dp, shape = shape, ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.55f))
         .clip(shape)
@@ -327,7 +342,7 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                 .padding(horizontal = 22.dp, vertical = 8.dp)
                 .fillMaxWidth()
                 .height(62.dp)
-                .gerasGlass(RoundedCornerShape(50))
+                .gerasGlass(RoundedCornerShape(50), protectText = true)
                 .padding(4.dp),
         ) {
             val widthPx = with(density) { maxWidth.toPx() }
@@ -371,38 +386,40 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                 }
             }
 
+            val glassEnabled by rememberPreference(GerasGlassEnabledKey, true)
+            val source = GerasGlass.LocalBackdrop.current
+            val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+            val pill = RoundedCornerShape(50)
             val dropModifier = Modifier
+                .layout { measurable, constraints ->
+                    val w = (right.value - left.value).toInt().coerceAtLeast(1).coerceAtMost(constraints.maxWidth)
+                    val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                    // Place the lens at the sampled content, with its pivot at the tab centre.
+                    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(left.value.toInt(), 0) }
+                }
                 .graphicsLayer {
                     val w = (right.value - left.value).coerceAtLeast(1f)
                     val stretch = ((w - tabW) / tabW).coerceIn(0f, 1.5f)
-                    translationX = left.value
                     alpha = visible
                     scaleY = (1f - stretch * 0.12f) * (1f + lift * 0.1f)
                     scaleX = 1f + lift * 0.1f
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                 }
-                .layout { measurable, constraints ->
-                    val w = (right.value - left.value).coerceAtLeast(1f).toInt()
-                    val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
-                    layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
-                }
+            val drop = dropModifier.fillMaxSize()
             Box(
-                dropModifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(scheme.onSurface.copy(alpha = 0.16f + 0.10f * lift), scheme.onSurface.copy(alpha = 0.08f)),
-                        ),
-                    )
-                    .glassLighting(RoundedCornerShape(50), strength = 0.58f + lift * 0.42f),
+                if (glassEnabled && GerasGlass.lensSupported && source != null) {
+                    drop.refractiveGlass(source, pill, scheme.surface.copy(alpha = .48f), 5.dp, 17.dp, 23.dp)
+                        .background(scheme.onSurface.copy(alpha = .14f + .06f * lift), pill)
+                } else {
+                    drop.clip(pill).background(scheme.onSurface.copy(alpha = .15f + .08f * lift))
+                        .glassLighting(pill, strength = .58f + lift * .42f)
+                },
             )
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(tabs.size, tabW) {
+                    .pointerInput(tabs.size, tabW, rtl) {
                         detectHorizontalDragGestures(
                             onDragStart = { dragTarget = currentSelected; dragging = true },
                             onDragEnd = {
@@ -419,7 +436,8 @@ fun GerasNavBar(tabs: List<GerasNavTab>, modifier: Modifier = Modifier) {
                             },
                         ) { change, _ ->
                             change.consume()
-                            val center = change.position.x.coerceIn(tabW / 2f, widthPx - tabW / 2f)
+                            val x = if (rtl) widthPx - change.position.x else change.position.x
+                            val center = x.coerceIn(tabW / 2f, widthPx - tabW / 2f)
                             dragTarget = (center / tabW).toInt().coerceIn(0, currentTabs.lastIndex)
                             scope.launch { left.animateTo(center - tabW / 2f, spring(dampingRatio = 0.8f, stiffness = 1200f)) }
                             scope.launch { right.animateTo(center + tabW / 2f, spring(dampingRatio = 0.8f, stiffness = 900f)) }

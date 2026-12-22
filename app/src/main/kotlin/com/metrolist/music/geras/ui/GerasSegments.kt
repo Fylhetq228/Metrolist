@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,13 +33,16 @@ fun <T> GerasSegments(
     selection: T,
     label: @Composable (T) -> String,
     modifier: Modifier = Modifier,
+    glass: Boolean = false,
+    foreground: Color = MaterialTheme.colorScheme.onSurface,
+    background: Color = MaterialTheme.colorScheme.background,
     onSelect: (T) -> Unit,
 ) {
     if (values.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
     BoxWithConstraints(
         modifier.fillMaxWidth()
-            .gerasPanel(scheme.background.copy(alpha = 0.6f), CircleShape)
+            .gerasPanel(background.copy(alpha = 0.6f), CircleShape)
             .padding(4.dp),
     ) {
         val width = maxWidth / values.size
@@ -56,7 +60,10 @@ fun <T> GerasSegments(
         if (index >= 0) {
             Box(
                 Modifier.offset(x = minOf(position, trailing)).width(width + maxOf(position, trailing) - minOf(position, trailing)).height(40.dp)
-                    .gerasPanel(scheme.onSurface.copy(alpha = 0.17f), CircleShape),
+                    .then(
+                        if (glass) Modifier.gerasLensGlass(GerasGlass.LocalBackdrop.current, CircleShape, foreground, tintAlpha = .12f)
+                        else Modifier.gerasPanel(foreground.copy(alpha = .17f), CircleShape),
+                    ),
             )
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
@@ -71,9 +78,9 @@ fun <T> GerasSegments(
                     Text(
                         label(value),
                         modifier = Modifier.padding(horizontal = 4.dp),
-                        fontSize = 14.sp,
+                        fontSize = if (values.size >= 5) 12.sp else 14.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+                        color = if (selected) foreground else if (glass) foreground.copy(alpha = .72f) else scheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

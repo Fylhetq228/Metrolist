@@ -1,6 +1,12 @@
 package com.metrolist.music.geras.audio
 
 import com.metrolist.music.geras.ui.gerasPanel
+import com.metrolist.music.geras.ui.GerasGlassSheet
+import com.metrolist.music.geras.ui.GerasSegments
+import com.metrolist.music.geras.ui.GlassAlertDialog
+import com.metrolist.music.geras.ui.GerasGlass
+import com.metrolist.music.geras.ui.gerasLensGlass
+import androidx.compose.runtime.DisposableEffect
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -20,25 +26,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -80,26 +78,17 @@ import kotlin.math.sqrt
 import com.metrolist.music.geras.ui.gerasBounce
 
 @Composable
-private fun sliderColors(c: GerasPlayerColors) = SliderDefaults.colors(
-    thumbColor = c.accent,
-    activeTrackColor = c.accent,
-    inactiveTrackColor = c.content.copy(alpha = 0.15f),
-    activeTickColor = Color.Transparent,
-    inactiveTickColor = Color.Transparent,
-)
-
-@Composable
 private fun Chip(text: String, selected: Boolean, c: GerasPlayerColors, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     @kotlin.OptIn(ExperimentalFoundationApi::class)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.gerasBounce(0.92f)
-            .height(34.dp)
-            .gerasPanel(if (selected) c.accent else c.content.copy(alpha = 0.08f), RoundedCornerShape(50))
+            .height(38.dp)
+            .gerasPanel(if (selected) c.content.copy(alpha = .2f) else c.content.copy(alpha = .04f), RoundedCornerShape(50))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp),
     ) {
-        Text(text, color = if (selected) c.onAccent else c.content, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = if (selected) c.content else c.contentMuted, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }
 
@@ -138,7 +127,7 @@ private fun LabeledSlider(
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun GerasSpeedSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, embedded: Boolean = false) {
+private fun SpeedPage(colors: GerasPlayerColors) {
     val fx by GerasAudio.speedFx.collectAsState()
     val perTrack by GerasAudio.rememberPerTrack.collectAsState()
     val c = colors
@@ -151,194 +140,129 @@ fun GerasSpeedSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, embedded: 
         "melancore" to "Melancore",
     )
 
-    val sheetBody: @Composable () -> Unit = {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 16.dp),
+    ) {
         Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
+            Modifier.gerasPanel(c.background.copy(alpha = .44f), RoundedCornerShape(24.dp))
+                .padding(14.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.geras_speed_title), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.content, modifier = Modifier.weight(1f))
-                Text(String.format(Locale.US, "%.2fx", fx.speed), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.accent)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                listOf(
-                    Triple(0.75f, "Slowed", true),
-                    Triple(1f, "Default", false),
-                    Triple(1.25f, "Speedup", true),
-                ).forEach { (speed, label, linked) ->
-                    val selected = abs(fx.speed - speed) < 0.005f
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.gerasBounce(0.92f)
-                            .weight(1f)
-                            .gerasPanel(if (selected) c.accent else c.content.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                            .clickable { GerasAudio.setSpeedFx(fx.copy(speed = speed, linked = linked)) }
-                            .padding(vertical = 12.dp),
-                    ) {
-                        Text(String.format(Locale.US, "%sx", if (speed == 1f) "1.0" else speed.toString()), color = if (selected) c.onAccent else c.content, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Text(label, color = if (selected) c.onAccent.copy(alpha = 0.8f) else c.contentMuted, fontSize = 12.sp)
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
             LabeledSlider(
                 label = stringResource(R.string.geras_speed_title),
                 value = fx.speed,
-                valueText = String.format(Locale.US, "%.2fx", fx.speed),
+                valueText = String.format(Locale.US, "%.2f×", fx.speed),
                 c = c,
                 range = 0.5f..2f,
                 origin = 1f,
             ) { GerasAudio.setSpeedFx(fx.copy(speed = it)) }
-
-            SectionTitle(stringResource(R.string.geras_presets), c)
-            // Wrapped rows: every preset is visible, nothing hides past the screen edge.
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                SpeedPresets.all.forEach { (id, preset) ->
-                    val selected = abs(fx.speed - preset.speed) < 0.005f && fx.linked == preset.linked &&
-                        abs(fx.reverb - preset.reverb) < 0.01f && abs(fx.muffle - preset.muffle) < 0.01f &&
-                        (id != "normal" || (fx.eightD < 0.01f && fx.bass < 0.01f && abs(fx.pitchSemitones) < 0.05f))
-                    Chip(presetNames[id] ?: id, selected, c, onClick = { GerasAudio.setSpeedFx(preset) })
-                }
-            }
-
-            Spacer(Modifier.height(6.dp))
-            com.metrolist.music.geras.ui.GerasExpandable(
-                title = stringResource(R.string.geras_pitch_mode),
-                summary = if (fx.linked) stringResource(R.string.geras_pitch_linked) else String.format(Locale.US, "%+.1f", fx.pitchSemitones),
-                content = c.content,
-                muted = c.contentMuted,
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .gerasPanel(c.content.copy(alpha = 0.08f), RoundedCornerShape(50))
-                        .padding(4.dp),
-                ) {
-                    Segment(stringResource(R.string.geras_pitch_linked), fx.linked, c, Modifier.weight(1f)) {
-                        GerasAudio.setSpeedFx(fx.copy(linked = true))
-                    }
-                    Segment(stringResource(R.string.geras_pitch_keep), !fx.linked, c, Modifier.weight(1f)) {
-                        GerasAudio.setSpeedFx(fx.copy(linked = false))
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                val pitchShown = if (fx.linked) 12f * kotlin.math.log2(fx.speed) else fx.pitchSemitones
-                LabeledSlider(
-                    label = stringResource(R.string.geras_pitch),
-                    value = pitchShown.coerceIn(-12f, 12f),
-                    valueText = String.format(Locale.US, "%+.1f", pitchShown),
-                    c = c,
-                    range = -12f..12f,
-                    enabled = !fx.linked,
-                    origin = 0f,
-                ) { GerasAudio.setSpeedFx(fx.copy(pitchSemitones = Math.round(it * 10) / 10f)) }
-
-
-            }
-            com.metrolist.music.geras.ui.GerasExpandable(
-                title = stringResource(R.string.geras_effects),
-                summary = listOf(stringResource(R.string.geras_reverb) to fx.reverb, "8D" to fx.eightD, stringResource(R.string.geras_bass_boost) to fx.bass, stringResource(R.string.geras_muffle) to fx.muffle)
-                    .filter { it.second > 0.005f }.joinToString(" · ") { it.first + " " + percent(it.second) }.ifEmpty { stringResource(R.string.geras_effects_off) },
-                content = c.content,
-                muted = c.contentMuted,
-            ) {
-                LabeledSlider(stringResource(R.string.geras_reverb), fx.reverb, percent(fx.reverb), c) { GerasAudio.setSpeedFx(fx.copy(reverb = it)) }
-                LabeledSlider("8D", fx.eightD, percent(fx.eightD), c) { GerasAudio.setSpeedFx(fx.copy(eightD = it)) }
-                LabeledSlider(stringResource(R.string.geras_bass_boost), fx.bass, percent(fx.bass), c) { GerasAudio.setSpeedFx(fx.copy(bass = it)) }
-                LabeledSlider(stringResource(R.string.geras_muffle), fx.muffle, percent(fx.muffle), c) { GerasAudio.setSpeedFx(fx.copy(muffle = it)) }
-
-
-            }
-            com.metrolist.music.geras.ui.GerasExpandable(
-                title = stringResource(R.string.geras_loop_title),
-                summary = stringResource(R.string.geras_loop_hint),
-                content = c.content,
-                muted = c.contentMuted,
-            ) {
-                LoopControls(c)
-
-
-            }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.gerasBounce(0.92f)
-                    .fillMaxWidth()
-                    .padding(top = 16.dp)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (perTrack) c.content.copy(alpha = 0.1f) else c.accent)
-                    .clickable { GerasAudio.setRememberPerTrack(!perTrack) },
-            ) {
-                Text(
-                    stringResource(if (perTrack) R.string.geras_remembered else R.string.geras_remember),
-                    color = if (perTrack) c.content else c.onAccent,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Text(
-                stringResource(R.string.geras_remember_track_hint),
-                color = c.contentMuted,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 6.dp).align(Alignment.CenterHorizontally),
+            GerasSegments(
+                glass = true,
+                foreground = c.content,
+                background = c.background,
+                values = listOf(.75f, 1f, 1.25f, 1.5f, 2f),
+                selection = fx.speed,
+                label = { "${it}×" },
+                onSelect = { GerasAudio.setSpeedFx(fx.copy(speed = it)) },
             )
         }
-    }
-    if (embedded) {
-        sheetBody()
-    } else {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = c.background,
-            contentColor = c.content,
-            dragHandle = { SheetHandle(c) },
+        SectionTitle(stringResource(R.string.geras_presets), c)
+        // Wrapped rows: every preset is visible, nothing hides past the screen edge.
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            sheetBody()
+            SpeedPresets.all.forEach { (id, preset) ->
+                val selected = fx == preset
+                Chip(presetNames[id] ?: id, selected, c, onClick = { GerasAudio.setSpeedFx(preset) })
+            }
         }
+
+        Spacer(Modifier.height(6.dp))
+        com.metrolist.music.geras.ui.GerasExpandable(
+            title = stringResource(R.string.geras_pitch_mode),
+            summary = if (fx.linked) stringResource(R.string.geras_pitch_linked) else String.format(Locale.US, "%+.1f", fx.pitchSemitones),
+            content = c.content,
+            muted = c.contentMuted,
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .gerasPanel(c.content.copy(alpha = 0.08f), RoundedCornerShape(50))
+                    .padding(4.dp),
+            ) {
+                Segment(stringResource(R.string.geras_pitch_linked), fx.linked, c, Modifier.weight(1f)) {
+                    GerasAudio.setSpeedFx(fx.copy(linked = true))
+                }
+                Segment(stringResource(R.string.geras_pitch_keep), !fx.linked, c, Modifier.weight(1f)) {
+                    GerasAudio.setSpeedFx(fx.copy(linked = false))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            val pitchShown = if (fx.linked) 12f * kotlin.math.log2(fx.speed) else fx.pitchSemitones
+            LabeledSlider(
+                label = stringResource(R.string.geras_pitch),
+                value = pitchShown.coerceIn(-12f, 12f),
+                valueText = String.format(Locale.US, "%+.1f", pitchShown),
+                c = c,
+                range = -12f..12f,
+                enabled = !fx.linked,
+                origin = 0f,
+            ) { GerasAudio.setSpeedFx(fx.copy(pitchSemitones = Math.round(it * 10) / 10f)) }
+
+        }
+        com.metrolist.music.geras.ui.GerasExpandable(
+            title = stringResource(R.string.geras_effects),
+            summary = listOf(stringResource(R.string.geras_reverb) to fx.reverb, "8D" to fx.eightD, stringResource(R.string.geras_bass_boost) to fx.bass, stringResource(R.string.geras_muffle) to fx.muffle)
+                .filter { it.second > 0.005f }.joinToString(" · ") { it.first + " " + percent(it.second) }.ifEmpty { stringResource(R.string.geras_effects_off) },
+            content = c.content,
+            muted = c.contentMuted,
+        ) {
+            LabeledSlider(stringResource(R.string.geras_reverb), fx.reverb, percent(fx.reverb), c) { GerasAudio.setSpeedFx(fx.copy(reverb = it)) }
+            LabeledSlider("8D", fx.eightD, percent(fx.eightD), c) { GerasAudio.setSpeedFx(fx.copy(eightD = it)) }
+            LabeledSlider(stringResource(R.string.geras_bass_boost), fx.bass, percent(fx.bass), c) { GerasAudio.setSpeedFx(fx.copy(bass = it)) }
+            LabeledSlider(stringResource(R.string.geras_muffle), fx.muffle, percent(fx.muffle), c) { GerasAudio.setSpeedFx(fx.copy(muffle = it)) }
+
+        }
+        com.metrolist.music.geras.ui.GerasExpandable(
+            title = stringResource(R.string.geras_loop_title),
+            summary = stringResource(R.string.geras_loop_hint),
+            content = c.content,
+            muted = c.contentMuted,
+        ) {
+            LoopControls(c)
+
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.gerasBounce(0.92f)
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+                .height(52.dp)
+                .gerasPanel(if (perTrack) c.content.copy(alpha = .10f) else c.accent, RoundedCornerShape(50))
+                .clickable { GerasAudio.setRememberPerTrack(!perTrack) },
+        ) {
+            Text(
+                stringResource(if (perTrack) R.string.geras_remembered else R.string.geras_remember),
+                color = if (perTrack) c.content else c.onAccent,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Text(
+            stringResource(R.string.geras_remember_track_hint),
+            color = c.contentMuted,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp).align(Alignment.CenterHorizontally),
+        )
     }
 }
 
 private fun percent(v: Float) = "${(v * 100).toInt()}%"
-
-@Composable
-private fun switchColors(c: GerasPlayerColors) = SwitchDefaults.colors(
-    checkedThumbColor = c.onAccent,
-    checkedTrackColor = c.accent,
-    uncheckedThumbColor = c.contentMuted,
-    uncheckedTrackColor = c.content.copy(alpha = 0.1f),
-    uncheckedBorderColor = Color.Transparent,
-)
-
-@Composable
-private fun SheetHandle(c: GerasPlayerColors) {
-    Box(
-        Modifier
-            .padding(vertical = 10.dp)
-            .size(width = 36.dp, height = 4.dp)
-            .clip(RoundedCornerShape(50))
-            .background(c.content.copy(alpha = 0.3f)),
-    )
-}
-
-@Composable
-private fun StepButton(text: String, c: GerasPlayerColors, onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.gerasBounce(0.92f)
-            .size(40.dp)
-            .gerasPanel(c.content.copy(alpha = 0.08f), RoundedCornerShape(50))
-            .clickable(onClick = onClick),
-    ) { Text(text, color = c.content, fontSize = 20.sp, fontWeight = FontWeight.Medium) }
-}
 
 @Composable
 private fun Segment(text: String, selected: Boolean, c: GerasPlayerColors, modifier: Modifier, onClick: () -> Unit) {
@@ -347,7 +271,7 @@ private fun Segment(text: String, selected: Boolean, c: GerasPlayerColors, modif
         modifier = modifier.gerasBounce(0.92f)
             .height(38.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (selected) c.accent else Color.Transparent)
+            .gerasPanel(if (selected) c.accent else c.surface, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
     ) {
@@ -358,7 +282,8 @@ private fun Segment(text: String, selected: Boolean, c: GerasPlayerColors, modif
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GerasEqualizerSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, onOpenAutoEq: () -> Unit, embedded: Boolean = false) {
+private fun EqualizerPage(colors: GerasPlayerColors, onOpenAutoEq: () -> Unit) {
+    DisposableEffect(Unit) { onDispose { GerasAudio.setAbBypass(false) } }
     val c = colors
     val profile by GerasAudio.eqProfile.collectAsState()
     val custom by GerasAudio.customPresets.collectAsState()
@@ -367,6 +292,7 @@ fun GerasEqualizerSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, onOpen
     val auto by GerasAudio.autoSwitch.collectAsState()
     val bypass by GerasAudio.abBypass.collectAsState()
     var naming by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<CustomPreset?>(null) }
     val names = mapOf(
         EqPresets.NEUTRAL to stringResource(R.string.geras_eq_neutral),
         "bass" to stringResource(R.string.geras_eq_bass),
@@ -380,62 +306,80 @@ fun GerasEqualizerSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, onOpen
         "clear" to stringResource(R.string.geras_eq_clear),
     )
 
-    val sheetBody: @Composable () -> Unit = {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.geras_eq_title), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.content, modifier = Modifier.weight(1f))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.gerasBounce(0.92f)
-                        .padding(end = 10.dp)
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(50))
-                        .border(1.dp, c.accent, RoundedCornerShape(50))
-                        .background(if (bypass) c.accent else Color.Transparent)
-                        .clickable { GerasAudio.setAbBypass(!bypass) }
-                        .padding(horizontal = 12.dp),
-                ) {
-                    Text(if (bypass) "B" else "A", color = if (bypass) c.onAccent else c.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                }
-                com.metrolist.music.geras.ui.GerasSwitch(
-                    checked = profile.enabled,
-                    onCheckedChange = { on -> GerasAudio.updateEq { it.copy(enabled = on) } },
-                    accent = c.accent,
-                    track = c.content.copy(alpha = 0.15f),
-                )
-            }
-            androidx.compose.animation.AnimatedVisibility(bypass) {
-                Text(stringResource(R.string.geras_ab_b), color = c.contentMuted, fontSize = 12.sp)
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .padding(top = 14.dp)
-                    .horizontalScroll(rememberScrollState()),
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.geras_eq_title), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.content, modifier = Modifier.weight(1f))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.gerasBounce(0.92f)
+                    .padding(end = 10.dp)
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(50))
+                    .border(1.dp, c.accent, RoundedCornerShape(50))
+                    .background(if (bypass) c.accent else Color.Transparent)
+                    .clickable { GerasAudio.setAbBypass(!bypass) }
+                    .padding(horizontal = 12.dp),
             ) {
-                Chip("+", false, c, onClick = { naming = true })
-                EqPresets.builtIn.forEach { (id, _) ->
-                    Chip(names[id] ?: id, profile.presetId == id, c, onClick = { GerasAudio.applyPreset(id) })
-                }
-                custom.forEach { preset ->
-                    Chip(preset.name, profile.presetId == preset.id, c, onClick = { GerasAudio.applyPreset(preset.id) }, onLongClick = { GerasAudio.deleteCustomPreset(preset.id) })
-                }
+                Text(if (bypass) "B" else "A", color = if (bypass) c.onAccent else c.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
+            com.metrolist.music.geras.ui.GerasSwitch(
+                checked = profile.enabled,
+                onCheckedChange = { on -> GerasAudio.updateEq { it.copy(enabled = on) } },
+                accent = c.accent,
+                track = c.content.copy(alpha = 0.15f),
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(bypass) {
+            Text(stringResource(R.string.geras_ab_b), color = c.contentMuted, fontSize = 12.sp)
+        }
 
-            // What the chosen preset is for, and which one suits the playing track.
-            EqPresets.hints[profile.presetId]?.let { hint ->
-                androidx.compose.animation.AnimatedContent(targetState = hint, label = "eqHint") { h ->
-                    Text(stringResource(h), color = c.contentMuted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
-                }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .padding(top = 14.dp)
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            Chip("+", false, c, onClick = { naming = true })
+            EqPresets.builtIn.forEach { (id, _) ->
+                Chip(names[id] ?: id, profile.presetId == id, c, onClick = { GerasAudio.applyPreset(id) })
             }
+            custom.forEach { preset ->
+                Chip(preset.name, profile.presetId == preset.id, c, onClick = { GerasAudio.applyPreset(preset.id) }, onLongClick = { pendingDelete = preset })
+            }
+        }
+
+        EqGraph(
+            gains = profile.gains,
+            colors = c,
+            enabled = profile.enabled && !bypass,
+            onDragEnd = { GerasAudio.commitEq() },
+            onGain = { band, db ->
+                GerasAudio.updateEq(persist = false) { p ->
+                    p.copy(gains = p.gains.toMutableList().also { it[band] = db }, presetId = EqPresets.CUSTOM, enabled = true)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp)
+                .height(206.dp)
+                .gerasPanel(c.background.copy(alpha = .46f), RoundedCornerShape(24.dp))
+                .padding(vertical = 8.dp),
+        )
+
+        // What the chosen preset is for, and which one suits the playing track.
+        EqPresets.hints[profile.presetId]?.let { hint ->
+            androidx.compose.animation.AnimatedContent(targetState = hint, label = "eqHint") { h ->
+                Text(stringResource(h), color = c.contentMuted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+            }
+        }
+        val playing = com.metrolist.music.LocalPlayerConnection.current?.isEffectivelyPlaying?.collectAsState()?.value == true
+        if (playing) {
             var suggested by remember { mutableStateOf<String?>(null) }
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 while (true) {
@@ -468,96 +412,83 @@ fun GerasEqualizerSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, onOpen
                     }
                 }
             }
-
-            EqGraph(
-                gains = profile.gains,
-                colors = c,
-                enabled = profile.enabled && !bypass,
-                onDragEnd = { GerasAudio.commitEq() },
-                onGain = { band, db ->
-                    GerasAudio.updateEq(persist = false) { p ->
-                        p.copy(gains = p.gains.toMutableList().also { it[band] = db }, presetId = EqPresets.CUSTOM, enabled = true)
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(250.dp)
-                    .padding(top = 16.dp),
-            )
+        }
+        Spacer(Modifier.height(8.dp))
+        LabeledSlider(
+            label = stringResource(R.string.geras_surround),
+            value = profile.surround,
+            valueText = percent(profile.surround),
+            c = c,
+        ) { v -> GerasAudio.updateEq { it.copy(surround = v) } }
+        com.metrolist.music.geras.ui.GerasExpandable(
+            title = stringResource(R.string.geras_eq_more),
+            summary = stringResource(if (output == OutputKind.HEADPHONES) R.string.geras_eq_headphones else R.string.geras_eq_speaker) + if (auto) " · " + stringResource(R.string.geras_eq_auto) else "",
+            content = c.content,
+            muted = c.contentMuted,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
+            ) {
+                OutputKind.entries.forEach { kind ->
+                    val label = stringResource(if (kind == OutputKind.HEADPHONES) R.string.geras_eq_headphones else R.string.geras_eq_speaker)
+                    Chip(if (kind == output) "$label •" else label, editing == kind, c, onClick = {
+                        if (auto) GerasAudio.setAutoSwitch(false)
+                        GerasAudio.selectEditing(kind)
+                    })
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            ) {
+                Text(stringResource(R.string.geras_eq_auto), color = c.contentMuted, fontSize = 13.sp)
+                Spacer(Modifier.weight(1f))
+                com.metrolist.music.geras.ui.GerasSwitch(checked = auto, onCheckedChange = { GerasAudio.setAutoSwitch(it) }, accent = c.accent, track = c.content.copy(alpha = 0.15f))
+            }
 
             LabeledSlider(
-                label = stringResource(R.string.geras_surround),
-                value = profile.surround,
-                valueText = percent(profile.surround),
+                label = stringResource(R.string.geras_preamp),
+                value = profile.preamp,
+                valueText = String.format(Locale.US, "%+.1f dB", profile.preamp),
                 c = c,
-            ) { v -> GerasAudio.updateEq { it.copy(surround = v) } }
-            com.metrolist.music.geras.ui.GerasExpandable(
-                title = stringResource(R.string.geras_eq_more),
-                summary = stringResource(if (output == OutputKind.HEADPHONES) R.string.geras_eq_headphones else R.string.geras_eq_speaker) + if (auto) " · " + stringResource(R.string.geras_eq_auto) else "",
-                content = c.content,
-                muted = c.contentMuted,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 14.dp),
-                ) {
-                    OutputKind.entries.forEach { kind ->
-                        val label = stringResource(if (kind == OutputKind.HEADPHONES) R.string.geras_eq_headphones else R.string.geras_eq_speaker)
-                        Chip(if (kind == output) "$label •" else label, editing == kind, c, onClick = {
-                            if (auto) GerasAudio.setAutoSwitch(false)
-                            GerasAudio.selectEditing(kind)
-                        })
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(stringResource(R.string.geras_eq_auto), color = c.contentMuted, fontSize = 13.sp)
-                    Spacer(Modifier.width(6.dp))
-                    com.metrolist.music.geras.ui.GerasSwitch(checked = auto, onCheckedChange = { GerasAudio.setAutoSwitch(it) }, accent = c.accent, track = c.content.copy(alpha = 0.15f))
-                }
+                range = -12f..6f,
+                origin = 0f,
+            ) { v -> GerasAudio.updateEq { it.copy(preamp = Math.round(v * 2) / 2f) } }
 
-
-                LabeledSlider(
-                    label = stringResource(R.string.geras_preamp),
-                    value = profile.preamp,
-                    valueText = String.format(Locale.US, "%+.1f dB", profile.preamp),
-                    c = c,
-                    range = -12f..6f,
-                    origin = 0f,
-                ) { v -> GerasAudio.updateEq { it.copy(preamp = Math.round(v * 2) / 2f) } }
-
-
-                TextButton(onClick = onOpenAutoEq) {
-                    Text(stringResource(R.string.geras_eq_autoeq), color = c.accent)
-                }
+            TextButton(onClick = onOpenAutoEq) {
+                Text(stringResource(R.string.geras_eq_autoeq), color = c.accent)
             }
         }
     }
-    if (embedded) {
-        sheetBody()
-    } else {
-        ModalBottomSheet(
-            onDismissRequest = {
-                GerasAudio.setAbBypass(false)
-                onDismiss()
+
+    pendingDelete?.let { preset ->
+        GlassAlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.delete)) },
+            text = { Text(preset.name) },
+            confirmButton = {
+                TextButton(onClick = {
+                    GerasAudio.deleteCustomPreset(preset.id)
+                    pendingDelete = null
+                }) { Text(stringResource(R.string.delete)) }
             },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = c.background,
-            contentColor = c.content,
-            dragHandle = { SheetHandle(c) },
-        ) {
-            sheetBody()
-        }
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
     }
 
     if (naming) {
         var name by remember { mutableStateOf("") }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { naming = false },
             title = { Text(stringResource(R.string.geras_eq_save_preset)) },
             text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
             confirmButton = {
-                TextButton(onClick = {
-                    GerasAudio.saveCustomPreset(name)
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    GerasAudio.saveCustomPreset(name.trim())
                     naming = false
                 }) { Text(stringResource(android.R.string.ok)) }
             },
@@ -628,7 +559,8 @@ internal fun EqGraph(
     val edgePad = 22.dp
 
     Canvas(
-        modifier = modifier.pointerInput(Unit) {
+        modifier = modifier.pointerInput(enabled) {
+            if (!enabled) return@pointerInput
             val padPx = edgePad.toPx()
             fun xOfBand(i: Int) = padPx + i * (size.width - 2 * padPx) / (bands.size - 1)
             fun dbAt(y: Float): Float {
@@ -638,19 +570,20 @@ internal fun EqGraph(
                 return (Math.round(v.coerceIn(GerasEq.MIN_DB, GerasEq.MAX_DB) * 2) / 2f)
             }
             var lastTap = 0L
+            var lastBand = -1
             awaitEachGesture {
                 // Take the gesture immediately so the bottom sheet never starts dragging.
                 val down = awaitFirstDown(requireUnconsumed = false)
                 down.consume()
                 val band = bands.indices.minBy { abs(xOfBand(it) - down.position.x) }
-                val now = System.currentTimeMillis()
-                if (now - lastTap < 300) {
+                val now = down.uptimeMillis
+                if (lastBand == band && now - lastTap < viewConfiguration.doubleTapTimeoutMillis) {
                     latestOnGain(band, 0f)
                     latestOnDragEnd()
                     lastTap = 0L
                     return@awaitEachGesture
                 }
-                lastTap = now
+                lastBand = -1
                 active = band
                 val startY = down.position.y
                 val startDb = latestGains.getOrElse(band) { 0f }
@@ -669,7 +602,10 @@ internal fun EqGraph(
                     if (rounded != latestGains.getOrElse(band) { 0f }) latestOnGain(band, rounded)
                 }
                 active = -1
-                if (moved) latestOnDragEnd()
+                if (moved) latestOnDragEnd() else {
+                    lastBand = band
+                    lastTap = now
+                }
             }
         },
     ) {
@@ -745,7 +681,6 @@ internal fun EqGraph(
     }
 }
 
-
 private fun clock(ms: Long): String {
     val t = (ms / 1000).coerceAtLeast(0)
     return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60)
@@ -786,10 +721,11 @@ private fun LoopControls(c: GerasPlayerColors) {
 /** Sleep timer with the fade-out Metrolist's timer already supports. */
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GerasSleepSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, embedded: Boolean = false) {
+private fun SleepPage(colors: GerasPlayerColors, onDismiss: () -> Unit) {
     val c = colors
     val timer = com.metrolist.music.LocalPlayerConnection.current?.service?.sleepTimer ?: return
-    var fade by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    var nextFade by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    val fade = if (timer.isActive) timer.fadeOutEnabled else nextFade
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     androidx.compose.runtime.LaunchedEffect(timer.isActive) {
         while (timer.isActive) {
@@ -797,84 +733,83 @@ fun GerasSleepSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, embedded: 
             kotlinx.coroutines.delay(500)
         }
     }
-    val sheetBody: @Composable () -> Unit = {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 16.dp),
+    ) {
         Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = if (timer.isActive) 0.dp else 22.dp),
         ) {
+            Box(
+                Modifier.size(if (timer.isActive) 40.dp else 78.dp).gerasLensGlass(GerasGlass.LocalBackdrop.current, RoundedCornerShape(50), c.content),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.timer), null, tint = c.content, modifier = Modifier.size(if (timer.isActive) 23.dp else 36.dp))
+            }
             Text(stringResource(R.string.geras_sleep_title), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.content)
-            androidx.compose.animation.AnimatedVisibility(timer.isActive) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                    Text(
-                        if (timer.pauseWhenSongEnd) stringResource(R.string.geras_sleep_end_of_track) else clock(timer.triggerTime - now),
-                        fontSize = if (timer.pauseWhenSongEnd) 24.sp else 56.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = c.accent,
-                        style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
-                        if (!timer.pauseWhenSongEnd) {
-                            Segment("+5 " + stringResource(R.string.geras_sleep_min), false, c, Modifier.width(110.dp)) {
-                                val left = ((timer.triggerTime - System.currentTimeMillis()) / 60_000L).toInt() + 5
-                                timer.start(left.coerceAtLeast(1), false, timer.fadeOutEnabled)
-                            }
-                        }
-                        Segment(stringResource(R.string.geras_sleep_off), true, c, Modifier.width(130.dp)) { timer.clear() }
-                    }
-                }
-            }
-            SectionTitle(stringResource(R.string.geras_sleep_in), c)
-            val options = listOf(5, 10, 15, 30, 45, 60, 90, -1)
-            options.chunked(4).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                    row.forEach { m ->
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .gerasBounce(0.9f)
-                                .weight(1f)
-                                .height(54.dp)
-                                .gerasPanel(c.content.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                                .clickable {
-                                    timer.start(m, false, fade)
-                                    onDismiss()
-                                },
-                        ) {
-                            if (m == -1) {
-                                Text(stringResource(R.string.geras_sleep_track), color = c.content, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            } else {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(m.toString(), color = c.content, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                                    Text(stringResource(R.string.geras_sleep_min), color = c.contentMuted, fontSize = 11.sp)
-                                }
-                            }
+        }
+        androidx.compose.animation.AnimatedVisibility(timer.isActive) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                Text(
+                    if (timer.pauseWhenSongEnd) stringResource(R.string.geras_sleep_end_of_track) else clock(timer.triggerTime - now),
+                    fontSize = if (timer.pauseWhenSongEnd) 24.sp else 56.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = c.accent,
+                    style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
+                    if (!timer.pauseWhenSongEnd) {
+                        Segment("+5 " + stringResource(R.string.geras_sleep_min), false, c, Modifier.width(110.dp)) {
+                            timer.extendByMinutes(5)
                         }
                     }
+                    Segment(stringResource(R.string.geras_sleep_off), true, c, Modifier.width(130.dp)) { timer.clear() }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.geras_sleep_fade), color = c.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(R.string.geras_sleep_fade_hint), color = c.contentMuted, fontSize = 12.sp)
-                }
-                com.metrolist.music.geras.ui.GerasSwitch(checked = fade, onCheckedChange = { fade = it }, accent = c.accent, track = c.content.copy(alpha = 0.15f))
             }
         }
-    }
-    if (embedded) {
-        sheetBody()
-    } else {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = c.background,
-            contentColor = c.content,
-            dragHandle = { SheetHandle(c) },
-        ) {
-            sheetBody()
+        SectionTitle(stringResource(R.string.geras_sleep_in), c)
+        val options = listOf(5, 10, 15, 20, 30, 45, 60, 90, -1)
+        options.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                row.forEach { m ->
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .gerasBounce(0.9f)
+                            .weight(1f)
+                            .height(if (m == -1) 48.dp else 68.dp)
+                            .gerasPanel(c.content.copy(alpha = 0.055f), RoundedCornerShape(24.dp))
+                            .clickable {
+                                timer.start(m, false, fade)
+                                onDismiss()
+                            },
+                    ) {
+                        if (m == -1) {
+                            Text(stringResource(R.string.geras_sleep_track), color = c.content, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(m.toString(), color = c.content, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(stringResource(R.string.geras_sleep_min), color = c.contentMuted, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.geras_sleep_fade), color = c.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.geras_sleep_fade_hint), color = c.contentMuted, fontSize = 12.sp)
+            }
+            com.metrolist.music.geras.ui.GerasSwitch(checked = fade, onCheckedChange = {
+                nextFade = it
+                timer.updateFadeOut(it)
+            }, accent = c.accent, track = c.content.copy(alpha = 0.15f))
         }
     }
 }
@@ -888,47 +823,25 @@ fun GerasSleepSheet(colors: GerasPlayerColors, onDismiss: () -> Unit, embedded: 
 fun GerasSoundSheet(colors: GerasPlayerColors, initialTab: Int, onDismiss: () -> Unit, onOpenAutoEq: () -> Unit) {
     val c = colors
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialTab) }
-    ModalBottomSheet(
-        onDismissRequest = {
-            GerasAudio.setAbBypass(false)
-            onDismiss()
-        },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.background,
-        contentColor = c.content,
-        dragHandle = { SheetHandle(c) },
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier
-                    .padding(horizontal = 20.dp)
-                    .fillMaxWidth()
-                    .gerasPanel(c.content.copy(alpha = 0.07f), RoundedCornerShape(50))
-                    .padding(4.dp),
-            ) {
-                listOf(R.string.geras_tab_eq, R.string.geras_tab_speed, R.string.geras_tab_sleep).forEachIndexed { i, res ->
-                    val on = tab == i
-                    val bg by androidx.compose.animation.animateColorAsState(if (on) c.content else Color.Transparent, label = "soundTab")
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(38.dp)
-                            .gerasPanel(bg, RoundedCornerShape(50))
-                            .clickable { tab = i },
-                    ) {
-                        Text(
-                            stringResource(res),
-                            color = if (on) c.background else c.content,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+    val timerAvailable = com.metrolist.music.LocalPlayerConnection.current?.service?.sleepTimer != null
+    val labels = listOf(R.string.geras_tab_eq, R.string.geras_tab_speed, R.string.geras_tab_sleep)
+    val pages = if (timerAvailable) listOf(0, 1, 2) else listOf(0, 1)
+    val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    GerasGlassSheet(onDismiss, c.background, c.content, c.coverAccent) {
+        Column(Modifier.fillMaxWidth().height(598.dp)) {
+            GerasSegments(
+                glass = true,
+                foreground = c.content,
+                background = c.background,
+                values = pages,
+                selection = tab.coerceIn(pages.indices),
+                label = { stringResource(labels[it]) },
+                modifier = Modifier.padding(horizontal = 14.dp),
+                onSelect = { tab = it },
+            )
+            Spacer(Modifier.height(16.dp))
             androidx.compose.animation.AnimatedContent(
-                targetState = tab,
+                targetState = tab.coerceIn(pages.indices),
                 transitionSpec = {
                     val dir = if (targetState > initialState) 1 else -1
                     (androidx.compose.animation.slideInHorizontally { it / 5 * dir } + androidx.compose.animation.fadeIn()) togetherWith
@@ -936,10 +849,12 @@ fun GerasSoundSheet(colors: GerasPlayerColors, initialTab: Int, onDismiss: () ->
                 },
                 label = "soundPage",
             ) { page ->
-                when (page) {
-                    0 -> GerasEqualizerSheet(colors = c, onDismiss = onDismiss, onOpenAutoEq = onOpenAutoEq, embedded = true)
-                    1 -> GerasSpeedSheet(colors = c, onDismiss = onDismiss, embedded = true)
-                    else -> GerasSleepSheet(colors = c, onDismiss = onDismiss, embedded = true)
+                state.SaveableStateProvider(page) {
+                    when (page) {
+                        0 -> EqualizerPage(c, onOpenAutoEq)
+                        1 -> SpeedPage(c)
+                        else -> SleepPage(c, onDismiss)
+                    }
                 }
             }
         }

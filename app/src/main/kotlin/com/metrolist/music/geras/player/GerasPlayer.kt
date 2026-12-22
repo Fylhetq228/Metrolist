@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -87,8 +88,6 @@ import com.metrolist.music.R
 import com.metrolist.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_OMV
 import com.metrolist.music.extensions.metadata
 import com.metrolist.music.extensions.toMediaItem
-import com.metrolist.music.geras.audio.GerasEqualizerSheet
-import com.metrolist.music.geras.audio.GerasSpeedSheet
 import com.metrolist.music.geras.lyrics.GerasLyricsColors
 import com.metrolist.music.geras.ui.gerasRaised
 import com.metrolist.music.geras.ui.gerasLensGlass
@@ -103,7 +102,6 @@ import com.metrolist.music.ui.component.BottomSheetState
 import com.metrolist.music.ui.component.LocalBottomSheetPageState
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.menu.PlayerMenu
-import com.metrolist.music.ui.menu.TempoPitchDialog
 import com.metrolist.music.ui.player.InlineLyricsView
 import com.metrolist.music.ui.screens.Screens
 import com.metrolist.music.ui.utils.ShowMediaInfo
@@ -425,7 +423,7 @@ fun GerasPlayerContent(
             )
             }
         },
-        modifier = modifier,
+        modifier = if (soundTab >= 0) modifier.blur(12.dp) else modifier,
     )
 }
 

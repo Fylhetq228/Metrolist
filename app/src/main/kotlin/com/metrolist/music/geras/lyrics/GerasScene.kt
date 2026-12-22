@@ -81,13 +81,13 @@ fun GerasSceneBackdrop(thumbnailUrl: String?, base: Color, modifier: Modifier = 
                         translationY = size.height * 0.05f * cos(phase * 1.3f)
                     }
                     // Before Android 12 there is no cheap blur: the veil below simply gets denser.
-                    .blur(72.dp),
+                    .blur(22.dp),
             )
         }
-        val veil = if (android.os.Build.VERSION.SDK_INT >= 31) 0.66f else 0.78f
+        val veil = if (android.os.Build.VERSION.SDK_INT >= 31) 0.60f else 0.78f
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color.Black.copy(alpha = veil - 0.08f), 0.5f to Color.Black.copy(alpha = veil), 1f to Color.Black.copy(alpha = veil + 0.18f)),
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = veil - 0.08f), 0.5f to Color.Black.copy(alpha = veil), 1f to Color.Black.copy(alpha = veil)),
             ),
         )
     }

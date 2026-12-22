@@ -50,9 +50,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.metrolist.music.geras.ui.GerasGlassSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -574,7 +573,7 @@ private fun ReplaceSheet(row: TransferRow, vm: TransferViewModel, onDismiss: () 
             searching = false
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = scheme.surfaceContainer) {
+    GerasGlassSheet(onDismiss = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).heightIn(max = 620.dp)) {
             Text(stringResource(R.string.geras_transfer_source_track), fontSize = 12.sp, color = scheme.onSurfaceVariant)
             Text(row.source.title, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)

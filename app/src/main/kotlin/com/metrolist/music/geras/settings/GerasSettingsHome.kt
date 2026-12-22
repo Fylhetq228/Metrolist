@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.metrolist.music.geras.ui.GlassAlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,8 +58,7 @@ import com.metrolist.music.R
 import com.metrolist.music.constants.AccountEmailKey
 import com.metrolist.music.constants.AccountNameKey
 import com.metrolist.music.constants.InnerTubeCookieKey
-import com.metrolist.music.geras.audio.GerasEqualizerSheet
-import com.metrolist.music.geras.audio.GerasSpeedSheet
+import com.metrolist.music.geras.audio.GerasSoundSheet
 import com.metrolist.music.geras.player.GerasPlayerColors
 import com.metrolist.music.geras.ui.gerasRaised
 import com.metrolist.music.ui.component.Material3SettingsItem
@@ -335,20 +334,21 @@ fun GerasSettingsHome(navController: NavController, section: String? = null) {
         accent = scheme.primary,
         onAccent = scheme.onPrimary,
     )
-    if (showEq) {
-        GerasEqualizerSheet(
+    if (showEq || showSpeed) {
+        GerasSoundSheet(
             colors = sheetColors,
-            onDismiss = { showEq = false },
+            initialTab = if (showEq) 0 else 1,
+            onDismiss = { showEq = false; showSpeed = false },
             onOpenAutoEq = {
                 showEq = false
+                showSpeed = false
                 navController.navigate("equalizer")
             },
         )
     }
-    if (showSpeed) GerasSpeedSheet(colors = sheetColors, onDismiss = { showSpeed = false })
 
     if (confirmLogout) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { confirmLogout = false },
             title = { Text(stringResource(R.string.geras_settings_logout_title)) },
             text = { Text(stringResource(R.string.geras_settings_logout_text)) },
@@ -365,7 +365,7 @@ fun GerasSettingsHome(navController: NavController, section: String? = null) {
     }
 
     if (confirmClearSearch) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { confirmClearSearch = false },
             title = { Text(stringResource(R.string.geras_settings_clear_search)) },
             text = { Text(stringResource(R.string.geras_settings_clear_search_confirm)) },
